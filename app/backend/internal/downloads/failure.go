@@ -516,9 +516,13 @@ func (m *Manager) failed(ctx context.Context, dr domain.Downloader, old, next do
 	if stalled {
 		summary = "Download stalled: " + reason + ". The Downloader or its VPN may be offline. Files kept; searching again, and this Release can be picked again"
 		if stalls > 1 {
-			days := int(mediafiles.StallWait(stalls) / (24 * time.Hour))
-			summary = fmt.Sprintf("Download stalled %d times in a row: %s. The Downloader or its VPN may be offline. Files kept; this Release waits %d days before it is sent again",
-				stalls, reason, days)
+			wait := mediafiles.StallWait(stalls)
+			for_ := fmt.Sprintf("%d hours", int(wait/time.Hour))
+			if wait >= 24*time.Hour {
+				for_ = fmt.Sprintf("%d days", int(wait/(24*time.Hour)))
+			}
+			summary = fmt.Sprintf("Download stalled %d times in a row: %s. The Downloader or its VPN may be offline. Files kept; this Release waits %s before it is sent again",
+				stalls, reason, for_)
 			extra = map[string]any{"stall_count": stalls}
 		}
 	}

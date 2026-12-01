@@ -13,7 +13,7 @@ import (
 // A Release whose Downloads keep stalling (a dead VPN) is held for a wait
 // that grows with each stall in a row: 1 day, then 2, 4, at most 7. It is
 // never turned down for it.
-func TestStalledReleaseWaitsLongerEachTime(t *testing.T) {
+func TestStalledReleaseWaitsTwoHoursThenAWeek(t *testing.T) {
 	old := time.Now().Add(-2 * time.Hour)
 	lf := &liveFeed{}
 	lf.set(feedOf(item(web1080, old, 50, "")))
@@ -44,11 +44,11 @@ func TestStalledReleaseWaitsLongerEachTime(t *testing.T) {
 	}
 
 	stalled(1, time.Hour)
-	if sl, r := search(); sl.State != mediafiles.SlotHeld || r.State != "held" || !near(r.HoldUntil, 23*time.Hour) {
+	if sl, r := search(); sl.State != mediafiles.SlotHeld || r.State != "held" || !near(r.HoldUntil, time.Hour) {
 		t.Fatalf("one stall: slot %s, release %s until %v", sl.State, r.State, r.HoldUntil)
 	}
 	stalled(2, 0)
-	if _, r := search(); r.State != "held" || !near(r.HoldUntil, 48*time.Hour) {
+	if _, r := search(); r.State != "held" || !near(r.HoldUntil, 2*time.Hour) {
 		t.Fatalf("two stalls: release %s until %v", r.State, r.HoldUntil)
 	}
 	stalled(5, 0)
@@ -56,7 +56,7 @@ func TestStalledReleaseWaitsLongerEachTime(t *testing.T) {
 		t.Fatalf("five stalls: release %s until %v (cap 7 days)", r.State, r.HoldUntil)
 	}
 	// The wait is over: sent again.
-	stalled(1, 25*time.Hour)
+	stalled(1, 3*time.Hour)
 	if sl, _ := search(); sl.State != mediafiles.SlotChosen {
 		t.Fatalf("wait over: slot %s", sl.State)
 	}
