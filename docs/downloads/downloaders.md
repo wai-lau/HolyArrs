@@ -247,6 +247,7 @@ More in [Troubleshooting](../../help/troubleshooting/).
 - Torrent Releases go to torrent Downloaders, Usenet Releases to Usenet.
 - Lowest priority number first. Equal numbers take turns.
 - Paused and resting Downloaders are skipped.
+- A send that failed because the Downloader did not answer is not forgotten. When that Downloader answers again, HolyArrs sends the same Release again if it still looks alive (a torrent with no seeders does not), or searches the title again. This runs once per half hour at most, a few titles a minute, and the History says "Sent … again after … recovered" or "Picked again after … recovered". A send that may have been accepted is never repeated; it waits for you.
 - If one refuses a Release, the next of the same kind is tried (**Try the next Downloader**).
 - Sends to one Downloader are spaced 2 s apart by default.
 - Tags must match. Untagged titles go to untagged Downloaders.

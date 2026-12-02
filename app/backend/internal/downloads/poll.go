@@ -245,6 +245,7 @@ func (m *Manager) Run(ctx context.Context) {
 			m.tidy(ctx)
 			m.settleAttempts(ctx)
 			m.settleLostChoices(ctx)
+			m.resendAfterRecovery(ctx)
 			m.retryWaitingImports(ctx)
 			checked = time.Now()
 		}

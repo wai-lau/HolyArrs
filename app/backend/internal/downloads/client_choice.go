@@ -326,6 +326,7 @@ func (m *Manager) downloaderOK(ctx context.Context, d domain.Downloader) {
 	if d.FailCount > 0 && m.OnAnswering != nil {
 		m.OnAnswering(ctx)
 	}
+	m.wantResend(d.ID)
 }
 
 func (m *Manager) settings(ctx context.Context) settings {

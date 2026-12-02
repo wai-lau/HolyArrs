@@ -79,6 +79,9 @@ type Manager struct {
 	OnFailed func(ctx context.Context, slotID int64)
 	// OnAnswering is told when a failing Downloader answers again. Nil: no one.
 	OnAnswering func(ctx context.Context)
+	// Resend chooses a Slot's earlier Release again after its send failed on a
+	// Downloader's side, and starts the grab. Unset, such a Slot is searched again.
+	Resend func(ctx context.Context, slotID, releaseID int64) error
 	// Link gives the link to send for a Release: its stored link with the Source's
 	// key put back from the vault. Nil sends the stored link.
 	Link func(ctx context.Context, rel domain.Release) (string, error)
@@ -114,18 +117,20 @@ type Manager struct {
 	rr               map[string]int           // round robin turn per protocol and priority
 	hosts            map[string]chan struct{} // one send at a time per host (a slot of one)
 	lastSend         map[string]time.Time
-	missed           map[int64]missCount // downloads missing from their Downloader, by id
-	emptySince       map[int64]time.Time // Downloaders that answer with none of the followed jobs, since when
-	polls            map[int64]pollMark  // the last good read of a Downloader and whether one failed since, by Downloader id
-	sessions         map[int64]string    // a Downloader's client run id, by Downloader id
-	restarts         map[int64]time.Time // when that client last started again, by Downloader id
-	caps             map[int64]speedCap  // speed caps set by a person, by Downloader id
-	crawl            map[int64]crawlMark // speed windows of the crawling torrent rule, by download id
-	relinkTried      map[int64]time.Time // last look for a removed Downloader's download in the others, by download id
-	rereading        map[int64]bool      // downloads whose Import again reads their folder now
-	walking          map[int64]bool      // downloads whose folder walk has not returned yet, even after Import again gave up on it
-	retried          map[int64]retryMark // downloads whose waiting import is tried again on its own: how often, and the last try
-	packMu           sync.Mutex          // one Widen at a time
+	missed           map[int64]missCount     // downloads missing from their Downloader, by id
+	emptySince       map[int64]time.Time     // Downloaders that answer with none of the followed jobs, since when
+	polls            map[int64]pollMark      // the last good read of a Downloader and whether one failed since, by Downloader id
+	sessions         map[int64]string        // a Downloader's client run id, by Downloader id
+	restarts         map[int64]time.Time     // when that client last started again, by Downloader id
+	caps             map[int64]speedCap      // speed caps set by a person, by Downloader id
+	crawl            map[int64]crawlMark     // speed windows of the crawling torrent rule, by download id
+	relinkTried      map[int64]time.Time     // last look for a removed Downloader's download in the others, by download id
+	rereading        map[int64]bool          // downloads whose Import again reads their folder now
+	walking          map[int64]bool          // downloads whose folder walk has not returned yet, even after Import again gave up on it
+	retried          map[int64]retryMark     // downloads whose waiting import is tried again on its own: how often, and the last try
+	packMu           sync.Mutex              // one Widen at a time
+	recovery         map[int64]*recoveryMark // re-send passes after a Downloader answers again, by Downloader id
+	recoverySeen     map[int64]bool          // Downloaders the first look after a start has counted
 }
 
 // missCount is how many syncs in a row a download was missing, the snapshot

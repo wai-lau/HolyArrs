@@ -360,6 +360,11 @@ func serve(ctx context.Context, c config, o runOpts) error {
 			log.Printf("search after a failed download: %v", err)
 		}
 	}
+	// A send that failed on the Downloader's side is sent again, or picked
+	// again, once that Downloader answers.
+	dm.Resend = func(ctx context.Context, slotID, releaseID int64) error {
+		return sr.Resend(ctx, slotID, releaseID, domain.System)
+	}
 	wireImports(dm, q)
 	sr.Register(q)
 	q.ProbeSchedule(jobs.KindFeedCheck, sr.ProbeFeed)

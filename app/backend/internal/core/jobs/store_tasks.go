@@ -69,3 +69,15 @@ func LiveOf(ctx context.Context, db *sql.DB, kind string) ([]LiveJob, error) {
 	}
 	return out, rows.Err()
 }
+
+// LastRelease reads the state and release_id param of the newest Job of a kind
+// for a Slot. ok is false when there is none.
+func LastRelease(ctx context.Context, db database.Querier, kind string, slotID int64) (state string, releaseID int64, ok bool, err error) {
+	var rel sql.NullInt64
+	err = db.QueryRowContext(ctx, `SELECT state, CAST(json_extract(params, '$.release_id') AS INTEGER) FROM jobs
+		WHERE kind = ? AND json_extract(subject, '$.type') = 'slot' AND json_extract(subject, '$.id') = ? ORDER BY id DESC LIMIT 1`, kind, slotID).Scan(&state, &rel)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", 0, false, nil
+	}
+	return state, rel.Int64, err == nil && rel.Valid, err
+}

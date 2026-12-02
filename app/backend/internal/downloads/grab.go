@@ -533,6 +533,11 @@ func (m *Manager) giveUpOne(ctx context.Context, slotID, releaseID int64, reason
 			return err
 		}
 		freed = true
+		// A Download that was never taken or has ended must not hold the Slot,
+		// or no search looks at it again.
+		if _, err := tx.ExecContext(ctx, "UPDATE slots SET active_download_id = NULL WHERE id = ? AND active_download_id IS NOT NULL AND "+endedDownloadSQL("slots.active_download_id"), slotID); err != nil {
+			return err
+		}
 		return mediafiles.MoveSlotTx(tx, slotID, mediafiles.SlotWanted, "not sent: "+reason, by)
 	})
 	if err != nil || !freed {
