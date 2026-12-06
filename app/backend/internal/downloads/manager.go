@@ -160,6 +160,20 @@ type NoDownloaderError struct{ Protocol string }
 
 func (e *NoDownloaderError) Error() string { return sources.NoDownloader(e.Protocol) }
 
+// RestingError says every Downloader that could take the Release is resting
+// after failing. The grab Job is tried again once the first one is back, not on
+// its usual short backoff, which a bulk request (hundreds of grabs) used up in a
+// minute while the Downloader rested for longer, leaving the Slots unsent.
+type RestingError struct {
+	Msg   string
+	Until time.Time
+}
+
+func (e *RestingError) Error() string { return e.Msg }
+
+// RetryAt is when the first resting Downloader takes sends again.
+func (e *RestingError) RetryAt() time.Time { return e.Until }
+
 // TagsError says no Downloader of the protocol takes the title's tags.
 type TagsError struct {
 	Protocol string

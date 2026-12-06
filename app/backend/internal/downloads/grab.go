@@ -254,6 +254,7 @@ func (m *Manager) Grab(ctx context.Context, slotID, releaseID int64, by domain.A
 	} else {
 		var dls []domain.Downloader
 		var skipped []string
+		var cands []domain.Downloader // the Downloaders this send may use, resting ones included
 		tryOne := false
 		if attempt != nil {
 			window = 0
@@ -264,6 +265,7 @@ func (m *Manager) Grab(ctx context.Context, slotID, releaseID int64, by domain.A
 
 			original.Category = attempt.category
 			dls = []domain.Downloader{original}
+			cands = dls
 		} else {
 			// Tags apply on a fresh pick only, since a send already on record keeps its
 			// Downloader: use the Downloaders sharing a tag with the title, else the
@@ -290,6 +292,7 @@ func (m *Manager) Grab(ctx context.Context, slotID, releaseID int64, by domain.A
 			} else {
 				window = 0
 			}
+			cands = fit
 			dls, skipped = m.order(fit, now)
 			// Each Downloader sends with its category for the title's kind.
 			for i := range dls {
@@ -298,7 +301,11 @@ func (m *Manager) Grab(ctx context.Context, slotID, releaseID int64, by domain.A
 		}
 		if len(dls) == 0 {
 			if len(skipped) > 0 {
-				return 0, fmt.Errorf("no %s Downloader can take it now: %s", rel.Protocol, strings.Join(skipped, "; "))
+				msg := fmt.Sprintf("no %s Downloader can take it now: %s", rel.Protocol, strings.Join(skipped, "; "))
+				if until := firstBack(cands, now); !until.IsZero() {
+					return 0, &RestingError{Msg: msg, Until: until}
+				}
+				return 0, errors.New(msg)
 			}
 			return 0, fmt.Errorf("no Downloader for %s", rel.Protocol)
 		}
@@ -791,4 +798,16 @@ func sourceDownloader(ctx context.Context, db database.Querier, rel domain.Relea
 		}
 	}
 	return nil
+}
+
+// firstBack is when the first resting Downloader of list takes sends again;
+// zero when none of them is resting.
+func firstBack(list []domain.Downloader, now time.Time) time.Time {
+	var first time.Time
+	for _, d := range list {
+		if d.BackoffUntil != nil && d.BackoffUntil.After(now) && (first.IsZero() || d.BackoffUntil.Before(first)) {
+			first = *d.BackoffUntil
+		}
+	}
+	return first
 }

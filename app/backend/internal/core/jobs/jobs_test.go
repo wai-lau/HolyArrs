@@ -411,3 +411,38 @@ func TestDemoteRunsAfterNormal(t *testing.T) {
 		t.Fatalf("run order %v, want grab first", order)
 	}
 }
+
+type restingErr struct{ until time.Time }
+
+func (e restingErr) Error() string      { return "resting" }
+func (e restingErr) RetryAt() time.Time { return e.until }
+
+// A failure that says when trying again can work (a Downloader resting until a
+// set time) is queued again for then, not on the short backoff.
+func TestRetryAtWaitsForTheTimeGiven(t *testing.T) {
+	s := newStore(t, t.TempDir())
+	defer s.Close()
+	q := New(s, fastOpts())
+	ctx := context.Background()
+	until := time.Now().Add(10 * time.Minute)
+	q.Handle("grab", func(context.Context, *Run) error { return restingErr{until} })
+	id, _, err := q.Enqueue(ctx, "grab", &database.Subject{Type: "slot", ID: 1}, nil, "grab:1", me)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := q.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer q.Stop()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if j := getJob(t, s, id); j.Attempt == 1 && j.State == "queued" {
+			if j.RunAfter.Before(until) {
+				t.Fatalf("run_after %s, want at or after %s", j.RunAfter, until)
+			}
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("job never queued again: %+v", getJob(t, s, id))
+}

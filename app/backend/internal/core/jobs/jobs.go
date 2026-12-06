@@ -678,7 +678,14 @@ func (q *Queue) finish(j Job, result map[string]any, runErr error, code string, 
 		var fe interface{ Final() bool }
 		final := errors.As(runErr, &fe) && fe.Final()
 		if j.Attempt < j.MaxAttempts && code != "no_handler" && !final {
-			next := database.FormatTime(now.Add(q.backoff(j.Attempt)))
+			at := now.Add(q.backoff(j.Attempt))
+			// An error that knows when trying again can work (a Downloader resting
+			// until a set time) waits until then instead of the short backoff.
+			var ra interface{ RetryAt() time.Time }
+			if errors.As(runErr, &ra) && ra.RetryAt().After(at) {
+				at = ra.RetryAt().Add(time.Second)
+			}
+			next := database.FormatTime(at)
 			_, err := tx.Exec("UPDATE jobs SET state = 'queued', run_after = ?, error = ?, updated_at = ? WHERE id = ?", next, string(e), ts, j.ID)
 			return err
 		}
