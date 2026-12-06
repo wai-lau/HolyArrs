@@ -368,3 +368,46 @@ func TestSlowJobNamedInLog(t *testing.T) {
 		t.Fatalf("log %q", lines)
 	}
 }
+
+// A demoted Job runs after a "normal" one queued later: bulk episode searches
+// must not hold up a new request or a grab.
+func TestDemoteRunsAfterNormal(t *testing.T) {
+	s := newStore(t, t.TempDir())
+	defer s.Close()
+	opts := fastOpts()
+	opts.Workers = 1
+	q := New(s, opts)
+	ctx := context.Background()
+	bulk, _, err := q.Enqueue(ctx, "search_slot", &database.Subject{Type: "slot", ID: 1}, nil, "search_slot:1", me)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := q.Demote(ctx, bulk); err != nil {
+		t.Fatal(err)
+	}
+	if p := getJob(t, s, bulk).Priority; p != "idle" {
+		t.Fatalf("demoted priority %q, want idle", p)
+	}
+	grab, _, err := q.Enqueue(ctx, "grab", &database.Subject{Type: "slot", ID: 2}, nil, "grab:2", me)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var order []string
+	rec := func(name string) Handler {
+		return func(context.Context, *Run) error { mu.Lock(); order = append(order, name); mu.Unlock(); return nil }
+	}
+	q.Handle("search_slot", rec("search_slot"))
+	q.Handle("grab", rec("grab"))
+	if err := q.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer q.Stop()
+	waitState(t, s, bulk, "done")
+	waitState(t, s, grab, "done")
+	mu.Lock()
+	defer mu.Unlock()
+	if len(order) != 2 || order[0] != "grab" {
+		t.Fatalf("run order %v, want grab first", order)
+	}
+}

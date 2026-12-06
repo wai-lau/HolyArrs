@@ -195,6 +195,17 @@ func (q *Queue) EnqueueAt(ctx context.Context, kind string, subject *database.Su
 	return q.enqueueAt(ctx, kind, subject, params, dedupeKey, by, runAfter, nil)
 }
 
+// Demote moves a queued Job behind every "normal" one. Bulk follow-up work
+// (one search per episode after a season search came up empty) uses it so a
+// new request or a chosen Release waiting to be sent is not stuck behind
+// hundreds of episode searches.
+func (q *Queue) Demote(ctx context.Context, id int64) error {
+	return q.s.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE jobs SET priority = 'idle' WHERE id = ? AND state = 'queued' AND priority = 'normal'", id)
+		return err
+	})
+}
+
 // Start puts Jobs left running by a crash back in the queue and starts the
 // workers.
 func (q *Queue) Start(ctx context.Context) error {

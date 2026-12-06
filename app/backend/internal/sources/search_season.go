@@ -455,12 +455,17 @@ func (s *Searcher) queueEpisodes(ctx context.Context, eps []*epSlot, hand, skipG
 		if skipGate {
 			params["skip_gate"] = true
 		}
-		_, created, err := s.Queue.EnqueueAt(ctx, jobs.KindSearchSlot, &domain.Subject{Type: "slot", ID: e.sl.ID}, params, key, by, start.Add(time.Duration(n)*bulkStagger))
+		id, created, err := s.Queue.EnqueueAt(ctx, jobs.KindSearchSlot, &domain.Subject{Type: "slot", ID: e.sl.ID}, params, key, by, start.Add(time.Duration(n)*bulkStagger))
 		if err != nil {
 			return n, err
 		}
 		if created {
 			n++
+			if !hand { // automatic fallback: let new requests and grabs go first
+				if err := s.Queue.Demote(ctx, id); err != nil {
+					return n, err
+				}
+			}
 		}
 	}
 	return n, nil
