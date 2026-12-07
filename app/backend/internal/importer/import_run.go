@@ -18,6 +18,7 @@ import (
 
 	"github.com/HolyArrs/holyarrs/app/backend/internal/core/database"
 	"github.com/HolyArrs/holyarrs/app/backend/internal/core/logs"
+	"github.com/HolyArrs/holyarrs/app/backend/internal/core/parts"
 	"github.com/HolyArrs/holyarrs/app/backend/internal/core/releasename"
 )
 
@@ -30,16 +31,29 @@ func (im *Importer) Import(ctx context.Context, downloadID int64, dryRun bool, b
 	if err := database.Get(ctx, db, "downloads", downloadID, &d); err != nil {
 		return nil, fmt.Errorf("download %d: %w", downloadID, err)
 	}
-	if d.State != "finished" && d.State != "seeding" {
+	var dr domain.Downloader
+	early := false
+	if d.State == "downloading" && len(d.SlotIDs) > 1 {
+		// A torrent of several episodes that is still coming: the episodes
+		// that finished may be placed (see earlyPack).
+		if database.Get(ctx, db, "downloaders", d.DownloaderID, &dr) == nil {
+			early = earlyPack(d, dr)
+		}
+	}
+	if d.State != "finished" && d.State != "seeding" && !early {
 		return nil, fmt.Errorf("download %d is %s, not finished", downloadID, d.State)
 	}
 	if len(d.SlotIDs) == 0 {
 		return nil, fmt.Errorf("download %d has no Slot", downloadID)
 	}
+	if early && !dryRun && (im.Check != nil || parts.HandsOff(ctx, db)) {
+		// A plugin check or hands-off mode answers for a whole download, not for
+		// the episodes that happen to be done: they wait for the whole one.
+		return nil, ErrPackWaiting
+	}
 	if imp, ok, err := im.handsOff(ctx, d, dryRun, by); ok {
 		return imp, err
 	}
-	var dr domain.Downloader
 	if err := database.Get(ctx, db, "downloaders", d.DownloaderID, &dr); err != nil {
 		return nil, err
 	}
@@ -54,6 +68,9 @@ func (im *Importer) Import(ctx context.Context, downloadID int64, dryRun bool, b
 	var kind, titleState string
 	if err := db.QueryRowContext(ctx, "SELECT t.kind, t.state FROM items i JOIN titles t ON t.id = i.title_id WHERE i.id = ?", sl.ItemID).Scan(&kind, &titleState); err != nil {
 		return nil, err
+	}
+	if early && kind != "show" {
+		return nil, fmt.Errorf("download %d is %s, not finished", downloadID, d.State)
 	}
 	if titleState == "removed" || sl.State == mediafiles.SlotRemoved {
 		return nil, errors.New("the title or item was removed; import stopped")
@@ -79,7 +96,7 @@ func (im *Importer) Import(ctx context.Context, downloadID int64, dryRun bool, b
 		var d2 domain.Download
 		var s2 mediafiles.Slot
 		if database.Get(ctx, db, "downloads", d.ID, &d2) != nil || mediafiles.LoadSlot(ctx, db, sl.ID, &s2) != nil ||
-			(d2.State != "finished" && d2.State != "seeding") || s2.State != sl.State ||
+			(d2.State != "finished" && d2.State != "seeding" && !early) || s2.State != sl.State ||
 			(s2.ActiveDownloadID == nil) != (sl.ActiveDownloadID == nil) {
 			return nil, errors.New("the download changed while a plugin checked it; importing it again")
 		}

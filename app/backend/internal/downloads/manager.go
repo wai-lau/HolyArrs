@@ -129,6 +129,7 @@ type Manager struct {
 	walking          map[int64]bool          // downloads whose folder walk has not returned yet, even after Import again gave up on it
 	retried          map[int64]retryMark     // downloads whose waiting import is tried again on its own: how often, and the last try
 	packMu           sync.Mutex              // one Widen at a time
+	early            map[int64]earlyMark     // the last look at each multi-episode torrent, by download id
 	recovery         map[int64]*recoveryMark // re-send passes after a Downloader answers again, by Downloader id
 	recoverySeen     map[int64]bool          // Downloaders the first look after a start has counted
 }

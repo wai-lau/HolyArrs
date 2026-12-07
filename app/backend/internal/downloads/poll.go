@@ -180,6 +180,9 @@ func (m *Manager) SyncOnce(ctx context.Context) (int, error) {
 					j.Files = full.Files
 				}
 			}
+			if ok && j.State == StateDownloading {
+				m.packEarly(ctx, dr, &d, e, dst)
+			}
 			if m.applyPaused(ctx, dr, d, j, ok, dst, restarted, pause) {
 				active++
 			}

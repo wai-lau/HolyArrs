@@ -279,6 +279,7 @@ These settings sit under **When downloads go wrong** on **Settings > Downloaders
 | Try the next Release after (hours) | 24 | You prefer waiting over replacing. Counted from the last progress. Range: the stalled time up to 720 |
 | Fail downloads that hold programs or fakes | on | Rarely. Off lets them reach the import |
 | Replace downloads removed outside HolyArrs | on | You remove downloads on purpose. Off makes the title wait for you |
+| Import a pack's episodes as each one finishes | on | A torrent of several episodes in qBittorrent fetches the lowest episodes first and each joins the Library when its file is complete. Off waits for the whole torrent. See [Show downloads](../shows/downloads.md) |
 | Try the next Downloader | on | You want one Downloader only |
 | Seconds between sends to one Downloader | 2 | The Downloader chokes on bursts. 0 turns spacing off. Range 0 to 60 |
 

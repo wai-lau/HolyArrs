@@ -59,7 +59,8 @@ func (im *Importer) importShow(ctx context.Context, d domain.Download, dr domain
 			(ss.sl.ActiveDownloadID == nil || *ss.sl.ActiveDownloadID == d.ID)
 		slots[id] = ss
 	}
-	files, waiting := packReady(d)
+	early := earlyPack(d, dr)
+	files, waiting := packReady(d, early)
 	for id := range waiting {
 		if ss := slots[id]; ss != nil && ss.live && !dryRun {
 			ss.live = false // its file is switched on but not finished: it stays downloading
@@ -78,7 +79,7 @@ func (im *Importer) importShow(ctx context.Context, d domain.Download, dr domain
 		return nil, ErrPackWaiting
 	}
 	if !dryRun && !liveAny {
-		return nil, fmt.Errorf("no Slot of download %d waits for it; nothing to import", d.ID)
+		return nil, im.noneLive(ctx, d, dr, early)
 	}
 	var lf mediafiles.LibraryFolder
 	if err := database.Get(ctx, db, "library_folders", ver.LibraryFolderID, &lf); err != nil {
@@ -218,7 +219,7 @@ func (im *Importer) importShow(ctx context.Context, d domain.Download, dr domain
 	if d.ReleaseID != nil {
 		_ = db.QueryRowContext(ctx, "SELECT COALESCE(size, 0) FROM releases WHERE id = ?", *d.ReleaseID).Scan(&claimed)
 	}
-	mismatch := fakes.claimMismatch(claimed, claimSet(d, cands))
+	mismatch := fakes.claimMismatch(claimed, claimSet(d, cands, early))
 	for i := range plan {
 		if plan[i].Method != "hardlink" {
 			continue
@@ -330,6 +331,9 @@ func (im *Importer) importShow(ctx context.Context, d domain.Download, dr domain
 				ss.step = i
 			}
 		}
+	}
+	if early && !dryRun && !im.earlySlots(slots, d.SlotIDs, root, plan) {
+		return nil, ErrPackWaiting // no episode of this torrent has finished that a Slot waits for
 	}
 	im.markMoves(ctx, db, plan, dr, unpacked)
 	markLinks(plan, dr)

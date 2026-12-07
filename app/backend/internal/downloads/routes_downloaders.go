@@ -581,6 +581,10 @@ type DownloaderSettings struct {
 	// AutoAdd is downloads_auto_add: a sure match of an outside item whose
 	// title is not in the Library adds it (no search). Off by default.
 	AutoAdd *bool `json:"downloads_auto_add,omitempty"`
+	// PackEpisodes is pack_episodes: a torrent of several episodes fetches them
+	// in order and each imports as its file finishes. On by default; left out
+	// of a save, it stays as it is.
+	PackEpisodes *bool `json:"pack_episodes,omitempty"`
 	// The dead or crawling torrent rule, 0 for off (the default). Left out of
 	// a save, each stays as it is.
 	DeadMetadataMinutes *float64 `json:"dead_metadata_minutes,omitempty"`
@@ -634,6 +638,9 @@ func (a *Web) readDownloaderSettings(ctx context.Context) (DownloaderSettings, e
 		case "links/" + settingAutoAdd:
 			on := v == "true"
 			st.AutoAdd = &on
+		case "links/" + SettingEarlyEpisodes:
+			on := v != "false"
+			st.PackEpisodes = &on
 		case "links/" + SettingDeadMetadata:
 			st.DeadMetadataMinutes = &n
 		case "links/" + SettingCrawlKBps:
@@ -660,6 +667,10 @@ func (a *Web) readDownloaderSettings(ctx context.Context) (DownloaderSettings, e
 	if st.SABOutside == nil {
 		on := true // shown by default
 		st.SABOutside = &on
+	}
+	if st.PackEpisodes == nil {
+		on := true
+		st.PackEpisodes = &on
 	}
 	return st, rows.Err()
 }
@@ -721,6 +732,9 @@ func (a *Web) putDownloaderSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.AutoAdd != nil {
 		vals = append(vals, struct{ grp, key, value string }{"links", settingAutoAdd, strconv.FormatBool(*in.AutoAdd)})
+	}
+	if in.PackEpisodes != nil {
+		vals = append(vals, struct{ grp, key, value string }{"links", SettingEarlyEpisodes, strconv.FormatBool(*in.PackEpisodes)})
 	}
 	for _, f := range []struct {
 		key string

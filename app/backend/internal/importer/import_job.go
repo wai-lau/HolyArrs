@@ -29,7 +29,7 @@ func (im *Importer) HandleJob(ctx context.Context, r *jobs.Run) error {
 	}
 	dry, _ := r.Job.Params["dry_run"].(bool)
 	imp, err := im.Import(ctx, r.Job.Subject.ID, dry, domain.Actor{Kind: "job", ID: r.Job.ID})
-	if errors.Is(err, ErrEpisodeImport) || errors.Is(err, ErrAlbumImport) || errors.Is(err, ErrPackWaiting) {
+	if errors.Is(err, ErrEpisodeImport) || errors.Is(err, ErrAlbumImport) || errors.Is(err, ErrPackWaiting) || errors.Is(err, ErrAllImported) {
 		r.SetResult(map[string]any{"waiting": err.Error()})
 		return nil
 	}

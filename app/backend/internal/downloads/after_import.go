@@ -43,6 +43,9 @@ func (m *Manager) MoveAfterImport(ctx context.Context, downloadID int64) {
 			cat = dr.CategoryAfterImportMusic
 		}
 	}
+	if d.State != "finished" && d.State != "seeding" {
+		return // a multi-episode torrent still downloading has only some episodes imported
+	}
 	if cat == "" || dr.Protocol != "torrent" || dr.Removed || dr.State == "disabled" || readOnlyFor(dr) || packStillOpen(d) {
 		return
 	}

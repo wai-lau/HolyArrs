@@ -105,6 +105,8 @@
 	"settings.downloaders.failedWait": "Keep waiting",
 	"settings.downloaders.autoAdd": "Add matched titles to your Library",
 	"settings.downloaders.autoAddHint": "Sure matches already in a Downloader are added without searching",
+	"settings.downloaders.packEpisodes": "Import a pack's episodes as each one finishes",
+	"settings.downloaders.packEpisodesHint": "A torrent of several episodes (qBittorrent only) fetches the lowest unfinished episodes first, and each episode joins the Library as soon as its own file is complete, without waiting for the whole torrent.",
 	"settings.downloaders.sabOutside": "Show Usenet jobs other apps sent",
 	"settings.downloaders.sabOutsideHint": "Jobs in other categories of a shared SABnzbd or NZBGet show on Downloads, read-only. HolyArrs never matches them.",
 	"settings.downloaders.whenRemove": "When you remove a download",
