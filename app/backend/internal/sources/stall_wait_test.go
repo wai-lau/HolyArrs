@@ -1,6 +1,7 @@
 package sources
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -60,4 +61,46 @@ func TestStalledReleaseWaitsTwoHoursThenAWeek(t *testing.T) {
 	if sl, _ := search(); sl.State != mediafiles.SlotChosen {
 		t.Fatalf("wait over: slot %s", sl.State)
 	}
+}
+
+// While a stalled Release waits out its hold, the next best Release is sent
+// instead: a dead torrent must not keep the Slot from a live one for a week.
+// The stalled one stays held, for when nothing else is left.
+func TestStalledReleaseGivesWayToNextBest(t *testing.T) {
+	old := time.Now().Add(-2 * time.Hour)
+	lf := &liveFeed{}
+	lf.set(feedOf(item(web1080, old, 50, ""), item(br1080, old, 50, "")))
+	f := seed(t, lf.url(t))
+	slot := &domain.Subject{Type: "slot", ID: f.slotID}
+	if j := runKind(t, f, &Searcher{Store: f.s}, jobs.KindSearchSlot, slot, nil); j.State != "done" {
+		t.Fatalf("first search %s", j.State)
+	}
+	first := slotState(t, f)
+	if first.State != mediafiles.SlotChosen || first.ChosenReleaseID == nil {
+		t.Fatalf("first search: slot %s", first.State)
+	}
+	top := relByID(t, f, *first.ChosenReleaseID)
+	other := br1080
+	if top.Name == br1080 {
+		other = web1080
+	}
+	exec(t, f, "INSERT INTO release_stalls (name, count, last_at) VALUES (?, ?, ?)", top.Name, 5, database.FormatTime(time.Now()))
+	exec(t, f, "UPDATE slots SET state = 'wanted', chosen_release_id = NULL, held_release_id = NULL WHERE id = ?", f.slotID)
+	exec(t, f, "UPDATE releases SET state = 'judged', hold_until = NULL")
+	if j := runKind(t, f, &Searcher{Store: f.s}, jobs.KindSearchSlot, slot, nil); j.State != "done" {
+		t.Fatalf("second search %s", j.State)
+	}
+	sl := slotState(t, f)
+	if sl.State != mediafiles.SlotChosen || sl.ChosenReleaseID == nil || relByID(t, f, *sl.ChosenReleaseID).Name != other {
+		t.Fatalf("stalled top release: slot %s chose %v, want %s", sl.State, sl.ChosenReleaseID, other)
+	}
+}
+
+func relByID(t *testing.T, f fixture, id int64) domain.Release {
+	t.Helper()
+	var r domain.Release
+	if err := database.Get(context.Background(), f.s.Read(), "releases", id, &r); err != nil {
+		t.Fatal(err)
+	}
+	return r
 }

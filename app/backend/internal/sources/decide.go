@@ -256,6 +256,29 @@ func (s *Searcher) overGrabLimit(ctx context.Context, src domain.Source, now tim
 	return true, fmt.Sprintf("Source %s already gave %d picks in the last %s (its limit)", src.Name, n, window)
 }
 
+// stallHeld reports whether the Release waits out a hold for stalled downloads.
+func stallHeld(v mediafiles.Verdict, now time.Time) bool {
+	if v.HoldUntil == nil || !now.Before(*v.HoldUntil) {
+		return false
+	}
+	for _, r := range v.Reasons {
+		if r.Rule == "stalled" {
+			return true
+		}
+	}
+	return false
+}
+
+func cmpBool(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return 1
+	}
+	return -1
+}
+
 // pickWinner returns the index of the best Release whose Source is within its limit, or -1. Releases ranked above it that were skipped for a limit are marked passed over, and the winner is marked chosen or held when it was not the top rank.
 func (s *Searcher) pickWinner(ctx context.Context, all []found, vs []mediafiles.Verdict, now time.Time) int {
 	order := make([]int, 0, len(vs))
@@ -271,7 +294,17 @@ func (s *Searcher) pickWinner(ctx context.Context, all []found, vs []mediafiles.
 		}
 		order = append(order, i)
 	}
-	for pos, i := range order {
+	// A Release held because its downloads keep stalling goes last while its
+	// hold lasts: the next best Release is sent meanwhile, and the stalled
+	// one is still held when nothing else is left.
+	top := -1
+	if len(order) > 0 {
+		top = order[0]
+	}
+	slices.SortStableFunc(order, func(a, b int) int {
+		return cmpBool(stallHeld(vs[a], now), stallHeld(vs[b], now))
+	})
+	for _, i := range order {
 		if s.noDownloader(ctx, all[i].item.Protocol, &vs[i]) {
 			continue
 		}
@@ -282,7 +315,7 @@ func (s *Searcher) pickWinner(ctx context.Context, all []found, vs []mediafiles.
 			vs[i].Reasons = append(vs[i].Reasons, mediafiles.Reason{Step: "rank", Rule: "source_limit", Effect: "rank", Detail: why})
 			continue
 		}
-		if pos > 0 {
+		if i != top {
 			vs[i].Outcome = "chosen"
 			if vs[i].PolicyHold {
 				vs[i].Outcome, vs[i].HoldUntil = "held", nil
