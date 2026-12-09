@@ -783,31 +783,3 @@ func (m *Manager) settleLostChoices(ctx context.Context) {
 		m.giveUp(ctx, p[0], p[1], lostChoiceReason, false, domain.System)
 	}
 }
-
-// sourceDownloader is the one Downloader the Release's Source sends to, or nil
-// for any. A chosen Downloader that was removed, or is for the other protocol,
-// counts as any.
-func sourceDownloader(ctx context.Context, db database.Querier, rel domain.Release, all []domain.Downloader) *domain.Downloader {
-	var src domain.Source
-	if database.Get(ctx, db, "sources", rel.SourceID, &src) != nil || src.DownloaderID == nil {
-		return nil
-	}
-	for i := range all {
-		if all[i].ID == *src.DownloaderID {
-			return &all[i]
-		}
-	}
-	return nil
-}
-
-// firstBack is when the first resting Downloader of list takes sends again;
-// zero when none of them is resting.
-func firstBack(list []domain.Downloader, now time.Time) time.Time {
-	var first time.Time
-	for _, d := range list {
-		if d.BackoffUntil != nil && d.BackoffUntil.After(now) && (first.IsZero() || d.BackoffUntil.Before(first)) {
-			first = *d.BackoffUntil
-		}
-	}
-	return first
-}

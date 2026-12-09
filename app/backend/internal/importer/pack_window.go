@@ -57,3 +57,21 @@ func claimSet(d domain.Download, cands []Candidate, early bool) []Candidate {
 	}
 	return seenCands(d)
 }
+
+// holdWaiting keeps the Slots whose pack file is switched on but not finished
+// out of this import, drops from waiting the ones that do not count, and
+// reports whether any Slot still waits for this import.
+func holdWaiting(slots map[int64]*showSlot, waiting map[int64]bool, dryRun bool) bool {
+	for id := range waiting {
+		if ss := slots[id]; ss != nil && ss.live && !dryRun {
+			ss.live = false // its file is switched on but not finished: it stays downloading
+		} else {
+			delete(waiting, id)
+		}
+	}
+	liveAny := false
+	for _, ss := range slots {
+		liveAny = liveAny || ss.live
+	}
+	return liveAny
+}

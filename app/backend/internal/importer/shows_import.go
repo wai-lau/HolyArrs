@@ -61,17 +61,7 @@ func (im *Importer) importShow(ctx context.Context, d domain.Download, dr domain
 	}
 	early := earlyPack(d, dr)
 	files, waiting := packReady(d, early)
-	for id := range waiting {
-		if ss := slots[id]; ss != nil && ss.live && !dryRun {
-			ss.live = false // its file is switched on but not finished: it stays downloading
-		} else {
-			delete(waiting, id)
-		}
-	}
-	liveAny := false
-	for _, ss := range slots {
-		liveAny = liveAny || ss.live
-	}
+	liveAny := holdWaiting(slots, waiting, dryRun)
 	if !dryRun && !liveAny && len(waiting) > 0 {
 		if err := reopenPack(ctx, im.Store, d.ID); err != nil {
 			return nil, err

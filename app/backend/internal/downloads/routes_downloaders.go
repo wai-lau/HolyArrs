@@ -763,27 +763,6 @@ func (a *Web) putDownloaderSettings(w http.ResponseWriter, r *http.Request) {
 	a.getDownloaderSettings(w, r)
 }
 
-// deadRuleProblem checks the dead or crawling torrent rule numbers; 0 is off.
-func deadRuleProblem(in DownloaderSettings) string {
-	in.DeadMetadataMinutes, in.CrawlKBps, in.CrawlHours = orZero(in.DeadMetadataMinutes), orZero(in.CrawlKBps), orZero(in.CrawlHours)
-	switch {
-	case *in.DeadMetadataMinutes != 0 && (*in.DeadMetadataMinutes < 5 || *in.DeadMetadataMinutes > 1440):
-		return "dead_metadata_minutes is 0 (off) or 5 to 1440"
-	case *in.CrawlKBps < 0 || *in.CrawlKBps > 100000:
-		return "crawl_kbps is 0 (off) to 100000"
-	case *in.CrawlHours != 0 && (*in.CrawlHours < 1 || *in.CrawlHours > 168):
-		return "crawl_hours is 0 (off) or 1 to 168"
-	}
-	return ""
-}
-
-func orZero(p *float64) *float64 {
-	if p == nil {
-		return new(float64)
-	}
-	return p
-}
-
 // secondLook is the cause of err, with a second look at the address for one
 // that has none or only timed out: a plain port that sits silent on a TLS
 // hello times out, yet answers plain http.

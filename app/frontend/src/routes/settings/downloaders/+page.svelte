@@ -570,8 +570,7 @@
 			<input id="auto-add" type="checkbox" bind:checked={settings.downloads_auto_add} />
 			<span><b>{t('settings.downloaders.autoAdd')}</b><br /><span class="hint">{t('settings.downloaders.autoAddHint')}</span></span>
 		</label>
-		<label class="checkline"><input id="pack-episodes" type="checkbox" bind:checked={settings.pack_episodes} />
-			<span><b>{t('settings.downloaders.packEpisodes')}</b><br /><span class="hint">{t('settings.downloaders.packEpisodesHint')}</span></span></label>
+		<label class="checkline"><input id="pack-episodes" type="checkbox" bind:checked={settings.pack_episodes} /> <span><b>{t('settings.downloaders.packEpisodes')}</b><br /><span class="hint">{t('settings.downloaders.packEpisodesHint')}</span></span></label>
 		<label class="checkline">
 			<input id="sab-outside" type="checkbox" bind:checked={settings.downloads_sab_outside} />
 			<span><b>{t('settings.downloaders.sabOutside')}</b><br /><span class="hint">{t('settings.downloaders.sabOutsideHint')}</span></span>
