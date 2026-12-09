@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"math/rand/v2"
 	"os"
@@ -408,7 +407,7 @@ func copyFile(src, dst string) (err error) {
 	activeParts.Store(tmp, true)
 	defer activeParts.Delete(tmp)
 	defer os.Remove(tmp)
-	if _, err = io.Copy(out, in); err != nil {
+	if err = copyData(out, in); err != nil {
 		_ = out.Close()
 		return err
 	}
@@ -477,7 +476,7 @@ func copyDirect(src, dst string) (err error) {
 			_ = os.Remove(dst)
 		}
 	}()
-	if _, err = io.Copy(out, in); err != nil {
+	if err = copyData(out, in); err != nil {
 		return err
 	}
 	if err = out.Sync(); err != nil {

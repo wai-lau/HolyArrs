@@ -22,6 +22,7 @@ Every variable the HolyArrs container reads. Most installs set only `PUID`, `PGI
 | `HOLYARRS_TRUSTED_PROXIES` | Your reverse proxy's address or network, comma separated. Needed for real client addresses. | none | `172.18.0.0/16` |
 | `HOLYARRS_UPDATE_CHECK` | `off` starts with **Tell me about new versions** off: no update request at all. For installs updated by Watchtower or similar. Changing the switch later wins. | on | `off` |
 | `HOLYARRS_MASTER_KEY_FILE` | Read the vault's master key from its own file. The `PUID` user must be able to read it. | `/config/holyarrs.key` | `/keys/holyarrs.key` |
+| `HOLYARRS_IMPORT_COPY_MBPS` | Caps how fast an import copies a file into the library, in MB/s. It writes 64 MB at a time and flushes each piece to the disk, so a slow library disk (a USB spinning drive) is never flooded by one big write. Hardlinks and moves are not affected. | no cap | `20` |
 
 ### Names in the Sonarr and Radarr shape
 
