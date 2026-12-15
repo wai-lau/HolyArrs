@@ -18,7 +18,6 @@ import (
 	"github.com/HolyArrs/holyarrs/app/backend/internal/mediafiles"
 
 	"github.com/HolyArrs/holyarrs/app/backend/internal/core/database"
-	"github.com/HolyArrs/holyarrs/app/backend/internal/core/files"
 	"github.com/HolyArrs/holyarrs/app/backend/internal/core/releasename"
 )
 
@@ -386,7 +385,7 @@ func copyDirect(src, dst string) (err error) {
 			_ = os.Remove(dst)
 		}
 	}()
-	if _, err = files.CopyData(out, in); err != nil {
+	if err = copyData(out, in); err != nil {
 		return err
 	}
 	if err = out.Sync(); err != nil {

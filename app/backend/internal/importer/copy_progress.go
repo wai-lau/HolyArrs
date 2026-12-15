@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/HolyArrs/holyarrs/app/backend/internal/core/files"
 )
 
 func copyFile(src, dst string) error { return copyWithProgress(src, dst, nil) }
@@ -29,7 +28,7 @@ func copyWithProgress(src, dst string, started func(string)) (err error) {
 	}
 	defer activeParts.Delete(tmp)
 	defer os.Remove(tmp)
-	if _, err = files.CopyData(out, in); err != nil {
+	if err = copyData(out, in); err != nil {
 		_ = out.Close()
 		return err
 	}
