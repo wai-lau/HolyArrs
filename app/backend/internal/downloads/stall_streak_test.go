@@ -61,7 +61,7 @@ func TestStallsInARowAreCountedAndClearedOnSuccess(t *testing.T) {
 	again()
 	stall()
 	s, data := summary()
-	if count() != 2 || !strings.HasPrefix(s, "Download stalled 2 times in a row: "+reason) || !strings.Contains(s, "waits 2 days") || !strings.Contains(data, `"stall_count":2`) {
+	if count() != 2 || !strings.HasPrefix(s, "Download stalled 2 times in a row: "+reason) || !strings.Contains(s, "waits 2 hours") || !strings.Contains(data, `"stall_count":2`) {
 		t.Fatalf("second stall: count %d, %q %s", count(), s, data)
 	}
 	if r := w.release(t); r.State == "turned_down" {
