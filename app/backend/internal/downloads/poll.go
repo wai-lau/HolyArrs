@@ -600,7 +600,7 @@ func (m *Manager) stateMoved(ctx context.Context, from string, d *domain.Downloa
 		}
 	}
 	if d.State == "finished" && d.ReleaseID != nil {
-		// It worked: a later stall of this Release starts its wait from 1 day again.
+		// It worked: a later stall of this Release starts its wait from 2 hours again.
 		var rel domain.Release
 		if database.Get(ctx, m.Store.Read(), "releases", *d.ReleaseID, &rel) == nil {
 			_ = mediafiles.ClearStall(ctx, m.Store, rel.Name)

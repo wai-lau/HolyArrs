@@ -13,7 +13,7 @@ import (
 )
 
 // A protocol is a dead route only while every Downloader of it stalled within
-// a day and none has moved since.
+// mediafiles.StallWait(1) and none has moved since.
 func TestDeadRoutes(t *testing.T) {
 	ctx := context.Background()
 	s, v := openSettingsWorld(t)
@@ -49,7 +49,7 @@ func TestDeadRoutes(t *testing.T) {
 	stall := mediafiles.StallReasonPrefix + "1 hour"
 	put(a.ID, "s1", "failed", stall, 0.0087, time.Hour)
 	d := dead()
-	if until, ok := d[a.Protocol]; !ok || until.Sub(now.Add(23*time.Hour)).Abs() > time.Minute {
+	if until, ok := d[a.Protocol]; !ok || until.Sub(now.Add(mediafiles.StallWait(1)-time.Hour)).Abs() > time.Minute {
 		t.Fatalf("after a stall: %v", d)
 	}
 	// #2046: the next Release was sent and failed at once for its files, and
@@ -95,7 +95,7 @@ func TestDeadRoutes(t *testing.T) {
 	}
 }
 
-// An old stall (past its day) does not hold anything.
+// An old stall (past its wait) does not hold anything.
 func TestDeadRoutesOldStall(t *testing.T) {
 	ctx := context.Background()
 	s, v := openSettingsWorld(t)
