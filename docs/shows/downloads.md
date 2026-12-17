@@ -42,7 +42,7 @@ A download fills one Version. For a show kept in HD and 4K, each pack goes to it
 
 ## Watch a pack's first episodes while it downloads
 
-A season pack can take hours. With this on, qBittorrent fetches the next two episodes first, and each episode joins your Library about a minute after its own file is complete. It is off until you turn it on.
+A season pack can take hours. With this on, qBittorrent fetches the next episode first and the one after it second, and each episode joins your Library about a minute after its own file is complete. It is off until you turn it on.
 
 1. Open **Settings > Download Handling**.
 2. Turn on **Import a pack's episodes as each one finishes** and save.

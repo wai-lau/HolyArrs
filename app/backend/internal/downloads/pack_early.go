@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -27,9 +28,16 @@ const (
 	// finished: the importer leaves a file alone for a minute after its last
 	// write, and the first request may have met an import already running.
 	earlySettle = 90 * time.Second
-	// earlyAhead is how many unfinished episode files are fetched first.
-	earlyAhead = 2
+
+	// filePriorityNormal is the priority every file starts at.
+	filePriorityNormal = 1
 )
+
+// earlyPriorities are the Downloader priorities of the next unfinished episode
+// files, the next one first. Each is lower than the one before, so the next
+// episode completes before the one after it; that one takes the speed the
+// first cannot use.
+var earlyPriorities = []int{7, 6}
 
 // earlyMark is what the last pass over one pack did.
 type earlyMark struct {
@@ -37,7 +45,26 @@ type earlyMark struct {
 	done   int       // how many episode files were complete then
 	queued time.Time // when an import was last asked for
 	again  bool      // an import is asked for once more at queued + earlySettle
-	raised []int     // the files this pass put first in the Downloader
+	// raised is the priority this pass gave each file it put first in the
+	// Downloader, by file index.
+	raised map[int]int
+}
+
+// creditless is how anime batches name an opening or ending without credits:
+// "Show - NCOP 01", "Show - NCED 02b".
+var creditless = regexp.MustCompile(`(?i)\bNC(?:OP|ED)(?:\b|\d)`)
+
+// packExtra says a file of a pack is bonus material. Its number counts
+// openings or clips, so it must not be taken for an episode's. The outermost
+// folder is the pack itself and can carry the title of a show named "Extras".
+func packExtra(name string) bool {
+	dir, file := path.Split(strings.ReplaceAll(name, `\`, "/"))
+	if folders := strings.Split(strings.ToLower(dir), "/"); slices.ContainsFunc(folders[1:], func(d string) bool {
+		return d == "extra" || d == "extras" || d == "bonus"
+	}) {
+		return true
+	}
+	return creditless.MatchString(file)
 }
 
 // earlyPack reports a download that fetches several episodes in one torrent
@@ -84,7 +111,7 @@ func (m *Manager) packEarly(ctx context.Context, dr domain.Downloader, d *domain
 	seen := make([]domain.SeenFile, len(j.Files))
 	for i, f := range j.Files {
 		seen[i] = domain.SeenFile{Name: f.Name, Size: f.Size, Progress: f.Progress, Priority: f.Priority}
-		if f.Priority == 0 || !importer.IsVideo(path.Ext(f.Name)) {
+		if f.Priority == 0 || !importer.IsVideo(path.Ext(f.Name)) || packExtra(f.Name) {
 			continue
 		}
 		if f.Progress >= 1 {
@@ -110,33 +137,38 @@ func (m *Manager) packEarly(ctx context.Context, dr domain.Downloader, d *domain
 	})
 	byHand := false
 	for _, f := range eps {
-		// Every file starts at normal. Another priority this pass did not set,
-		// or one it set that is normal again, is a person's choice.
-		if mine := slices.Contains(mark.raised, f.i); mine != (j.Files[f.i].Priority == 7) || !mine && j.Files[f.i].Priority != 1 {
+		// Every file starts at normal. A priority other than the one this pass
+		// gave the file is a person's choice.
+		expected, mine := mark.raised[f.i]
+		if !mine {
+			expected = filePriorityNormal
+		}
+		if j.Files[f.i].Priority != expected {
 			byHand = true
 		}
 	}
 	if !readOnlyFor(dr) && !byHand {
-		var want, first, rest []int
+		want := map[int]int{}
+		change := map[int][]int{} // the files to set, by their new priority
 		for k, f := range eps {
-			mine := slices.Contains(mark.raised, f.i)
-			switch {
-			case k < earlyAhead:
-				want = append(want, f.i)
-				if !mine {
-					first = append(first, f.i)
-				}
-			case mine:
-				rest = append(rest, f.i)
+			priority := filePriorityNormal
+			if k < len(earlyPriorities) {
+				priority = earlyPriorities[k]
+				want[f.i] = priority
+			}
+			if j.Files[f.i].Priority != priority {
+				change[priority] = append(change[priority], f.i)
 			}
 		}
-		if len(first)+len(rest) > 0 {
+		if len(change) > 0 {
 			err := m.ControlEngine(ctx, dr, func(e Engine) error {
 				return asInspector(e, func(t TorrentInspector) error {
-					if err := t.SetFilePriority(ctx, d.ExternalID, first, 7); err != nil {
-						return err
+					for _, priority := range append(slices.Clone(earlyPriorities), filePriorityNormal) {
+						if err := t.SetFilePriority(ctx, d.ExternalID, change[priority], priority); err != nil {
+							return err
+						}
 					}
-					return t.SetFilePriority(ctx, d.ExternalID, rest, 1)
+					return nil
 				})
 			})
 			if err != nil {
