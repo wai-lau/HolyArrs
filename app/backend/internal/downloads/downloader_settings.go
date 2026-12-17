@@ -308,7 +308,7 @@ func StalledHealth(h HealthView, until time.Time) HealthView {
 	if h.State != "working" || until.IsZero() {
 		return h
 	}
-	return HealthView{"stalled", "Stalled", "A download on it stalled and nothing on it has moved since. Until " + until.UTC().Format("15:04 UTC") + ", HolyArrs tries other Downloaders first, or holds new downloads if there is none.", ""}
+	return HealthView{"stalled", "Stalled", "Downloads on it stalled and nothing on it has moved since. Until " + until.UTC().Format("15:04 UTC") + ", HolyArrs tries other Downloaders first, or holds new downloads if there is none.", ""}
 }
 
 func hostOf(raw string) string {

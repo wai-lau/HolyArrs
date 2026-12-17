@@ -134,7 +134,7 @@ func (a *Web) listDownloaders(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	rows.Close()
-	stalled, _, _ := StalledDownloaders(ctx, db, time.Now()) // no answer leaves the health as it is
+	stalled, _, _ := a.Manager().StalledDownloaders(ctx, time.Now()) // no answer leaves the health as it is
 	out := []DownloaderView{}
 	for _, d := range dls {
 		v := downloaderView(d, counts[d.ID])
