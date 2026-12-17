@@ -56,6 +56,12 @@ var (
 	reAnimeBrack = regexp.MustCompile(`\[(\d{2,4})(?:-(\d{2,4}))?\]`)
 	// reAnimeParen is a batch's range in round brackets: "Show (01-12) [Batch]".
 	reAnimeParen = regexp.MustCompile(`\s\((\d{1,4})\s?[-~]\s?(\d{1,4})\)`)
+	// reAnimeRange is a batch's range with no brackets, right before the tags
+	// or the end: "Show 001-367 (Seasons 1-10) [1080p]".
+	reAnimeRange = regexp.MustCompile(`\s(\d{2,4})\s?[-~]\s?(\d{2,4})\s*(?:[\[(]|$)`)
+	// What such a range may not follow: a dash ("- 01-12" is read further
+	// down) or a word that makes it count something else ("Season 01-03").
+	reNotRange = regexp.MustCompile(`(?i)(?:[-~]|\b(?:Seasons?|Series|Episodes?|Eps?|Parts?|Movies?|Films?|Vol(?:ume)?s?\.?|OVAs?|OADs?|Specials?))$`)
 	// reSeasonBefore is a season named before such a range ("Show S2 (13-24)"),
 	// which makes it a pack of that season instead.
 	reSeasonBefore = regexp.MustCompile(`(?i)\b(?:S\d{1,2}|Season\s?\d{1,2}|\d{1,2}(?:st|nd|rd|th)\s+Season)\b`)
@@ -257,11 +263,37 @@ func findShow(s string, anime, show bool) (showHit, int, int, bool) {
 	return h, start, end, ok
 }
 
+// bareRange reads the running numbers of a batch that writes them without
+// brackets, and where they start and end in s. It returns nil for years, a
+// range that runs backwards and one that follows a season or another count.
+func bareRange(s string) (numbers []int, start, end int) {
+	m := reAnimeRange.FindStringSubmatchIndex(s)
+	if m == nil || isYearNum(s[m[2]:m[3]]) || isYearNum(s[m[4]:m[5]]) {
+		return nil, 0, 0
+	}
+	before := strings.TrimSpace(s[:m[0]])
+	a, b := atoi(s[m[2]:m[3]]), atoi(s[m[4]:m[5]])
+	if before == "" || b <= a || reSeasonBefore.MatchString(before) || reNotRange.MatchString(before) {
+		return nil, 0, 0
+	}
+	return span(a, b), m[0], m[5]
+}
+
 func findNumbers(s string, anime, show bool) (showHit, int, int, bool) {
+	if anime {
+		if sp, start, end := bareRange(s); sp != nil {
+			return showHit{kind: KindAbsolute, n: ShowNumbers{Absolute: sp}}, start, end, true
+		}
+	}
 	if m := reMultiSeason.FindStringSubmatchIndex(s); m != nil {
 		a, b := atoi(s[m[2]:m[3]]), atoi(s[m[4]:m[5]])
 		if sp := span(a, b); sp != nil {
-			return showHit{kind: KindMultiSeason, n: ShowNumbers{Seasons: sp}}, m[0], m[1], true
+			start := m[0]
+			// "S01-11 S01-S11": the title ends before the first of the two.
+			if r := reSeasonRange.FindStringIndex(s); r != nil && r[0] < start {
+				start = r[0]
+			}
+			return showHit{kind: KindMultiSeason, n: ShowNumbers{Seasons: sp}}, start, m[1], true
 		}
 	}
 	if m := reSeasonRange.FindStringSubmatchIndex(s); m != nil {

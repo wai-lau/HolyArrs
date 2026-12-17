@@ -286,3 +286,51 @@ func TestParenBatchRange(t *testing.T) {
 		}
 	}
 }
+
+// A batch can write its running numbers straight after the title, before the
+// seasons they span. The numbers say exactly which episodes it holds.
+func TestBareBatchRange(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		title string
+		want  []int
+	}{
+		{"[Group] Copper Valley 001-367 (Seasons 1-10) [BD 1080p][HEVC x265 10bit][Eng-Subs]", "Copper Valley", span(1, 367)},
+		{"[Group] Copper Valley 01-12 [1080p][Batch]", "Copper Valley", span(1, 12)},
+		{"[Group] Copper Valley 2 01 ~ 26 (BD 1080p)", "Copper Valley 2", span(1, 26)},
+		{"[Group] Copper Valley - 01-12 [1080p]", "Copper Valley", span(1, 12)},
+	} {
+		for _, h := range []Hints{{}, {Show: true}} {
+			p := Parse(c.name, h)
+			if p.Kind.Value != KindAbsolute || p.Title.Value != c.title || p.Show == nil || !slices.Equal(p.Show.Absolute, c.want) {
+				t.Errorf("%s %+v: kind %q title %q %+v", c.name, h, p.Kind.Value, p.Title.Value, p.Show)
+			}
+		}
+	}
+	for _, n := range []string{
+		"[Group] Copper Valley 1999-2003 [1080p]",
+		"[Group] Copper Valley 12-01 [1080p]",
+		"[Group] Copper Valley Season 01-03 [1080p]",
+		"[Group] Copper Valley S2 13-24 [1080p]",
+		"[Group] Copper Valley Movies 01-04 [1080p]",
+		"Copper Valley 10-12 (2019) 1080p",
+	} {
+		if p := Parse(n, Hints{Show: true}); p.Show != nil && len(p.Show.Absolute) > 1 {
+			t.Errorf("%s: read as running numbers %+v", n, p.Show)
+		}
+	}
+}
+
+// "S01-11 S01-S11" names its seasons twice; the title ends before the first.
+func TestSeasonRangeTwice(t *testing.T) {
+	for _, n := range []string{
+		"Copper Valley (1993) S01-11 S01-S11 (1080p BluRay x265 HEVC 10bit AAC 2.0 Group)",
+		"Copper Valley (1993) S01-11 S1-S11 (1080p AMZN WEB-DL x265 HEVC 10bit Group)",
+		"Copper Valley (1993) S01-S11 (1080p BluRay x265 HEVC 10bit AAC 2.0 Group)",
+	} {
+		p := Parse(n, Hints{Show: true})
+		if p.Kind.Value != KindMultiSeason || p.Title.Value != "Copper Valley" || p.Year.Value != 1993 || p.Show == nil || !slices.Equal(p.Show.Seasons, span(1, 11)) {
+			t.Errorf("%s: kind %q title %q year %d %+v", n, p.Kind.Value, p.Title.Value, p.Year.Value, p.Show)
+		}
+	}
+}
