@@ -77,6 +77,17 @@ func SearchTitlesOfKind(ctx context.Context, s *database.Store, query, kind stri
 	return searchTitleRecords[Title](ctx, s, query, kind)
 }
 
+// TitlesWithIDs reads the Titles with these ids, narrowed to one kind when
+// kind is non-empty, in the Library list's order. Removed titles are left
+// out, as in SearchTitles.
+func TitlesWithIDs(ctx context.Context, s *database.Store, ids []int64, kind string) ([]Title, error) {
+	raw, _ := json.Marshal(ids)
+	if kind != "" {
+		return database.Select[Title](ctx, s.Reader(ctx), "titles", "state != 'removed' AND kind = ? AND id IN (SELECT value FROM json_each(?)) ORDER BY sort_name, id", kind, string(raw))
+	}
+	return database.Select[Title](ctx, s.Reader(ctx), "titles", "state != 'removed' AND id IN (SELECT value FROM json_each(?)) ORDER BY sort_name, id", string(raw))
+}
+
 func searchTitleRecords[T any](ctx context.Context, s *database.Store, query, kind string) ([]T, error) {
 	if utf8.RuneCountInString(query) > 256 {
 		return nil, ErrTitleSearchQuery

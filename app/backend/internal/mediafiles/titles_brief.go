@@ -31,27 +31,19 @@ type BriefSlot struct {
 
 // ListTitlesBrief writes the brief titles list of ts; keep says whether a
 // title is shown (its part is on and it fits a Kid's limit), name gives the
-// name in the page's language.
-func ListTitlesBrief(w http.ResponseWriter, r *http.Request, store *database.Store, ts []Title, keep func(Title) bool, name func(Title) string) {
+// name in the page's language. byID says ts are the few titles a page asked
+// for by id, so only their slots are read.
+func ListTitlesBrief(w http.ResponseWriter, r *http.Request, store *database.Store, ts []Title, byID bool, keep func(Title) bool, name func(Title) string) {
 	// Like the full list, only movies carry their slots (all of them, by id).
-	slots := map[int64][]BriefSlot{}
-	rows, err := store.Read().QueryContext(r.Context(), `SELECT i.title_id, s.state FROM slots s
-		JOIN items i ON i.id = s.item_id JOIN titles t ON t.id = i.title_id WHERE t.kind = 'movie' ORDER BY s.id`)
-	if err != nil {
-		webserver.Internal(w, "api", err)
-		return
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id int64
-		var st string
-		if err := rows.Scan(&id, &st); err != nil {
-			webserver.Internal(w, "api", err)
-			return
+	var ids []int64
+	if byID {
+		ids = make([]int64, 0, len(ts))
+		for _, t := range ts {
+			ids = append(ids, t.ID)
 		}
-		slots[id] = append(slots[id], BriefSlot{State: st})
 	}
-	if err := rows.Err(); err != nil {
+	slots, err := briefSlotStates(r.Context(), store, ids)
+	if err != nil {
 		webserver.Internal(w, "api", err)
 		return
 	}

@@ -93,6 +93,15 @@ func (a *handlers) listTitles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	wantBrief := r.URL.Query().Has("brief")
+	var ids []int64
+	byID := r.URL.Query().Has("ids")
+	if byID {
+		var bad string
+		if ids, bad = briefIDs(r, wantBrief, query); bad != "" {
+			webserver.Fail(w, http.StatusBadRequest, bad)
+			return
+		}
+	}
 	var tag string
 	if !wantBrief {
 		tag = a.titlesTag(r)
@@ -108,7 +117,13 @@ func (a *handlers) listTitles(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	ts, err := mediafiles.SearchTitlesOfKind(r.Context(), a.s.Store, query, kind)
+	var ts []mediafiles.Title
+	var err error
+	if byID {
+		ts, err = mediafiles.TitlesWithIDs(r.Context(), a.s.Store, ids, kind)
+	} else {
+		ts, err = mediafiles.SearchTitlesOfKind(r.Context(), a.s.Store, query, kind)
+	}
 	if errors.Is(err, mediafiles.ErrTitleSearchQuery) {
 		webserver.Fail(w, http.StatusBadRequest, err.Error())
 		return
@@ -121,7 +136,7 @@ func (a *handlers) listTitles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if wantBrief {
-		a.listTitlesBrief(w, r, ts)
+		a.listTitlesBrief(w, r, ts, byID)
 		return
 	}
 	if len(ts) == 0 {

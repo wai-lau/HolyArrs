@@ -96,6 +96,7 @@ async function json(route: Route, body: unknown, status = 200) {
 async function mockCommunity(page: Page) {
 	const added: string[] = [];
 	const copyQueries: URL[] = [];
+	const briefQueries: URL[] = [];
 	let staleOnce = true;
 
 	await page.route('**/e2e-art/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: tinyPng }));
@@ -176,6 +177,17 @@ async function mockCommunity(page: Page) {
 			});
 		}
 
+		if (path === '/titles' && method === 'GET' && url.searchParams.has('brief')) {
+			briefQueries.push(url);
+			const ids = (url.searchParams.get('ids') ?? '').split(',').map(Number);
+			return json(route, { titles: [77, 78, 127].filter((id) => ids.includes(id)).map((id) => ({ id, kind: 'movie', name: `Title ${id}`, artwork: [`/e2e-art/${id}.png`], slots: [] })) });
+		}
+		if (path === '/subtitles/missing' && method === 'GET') {
+			const offset = Number(url.searchParams.get('offset') ?? 0);
+			const row = (file_id: number, title_id: number, title: string) => ({ file_id, item_id: file_id, title_id, title, kind: 'movie', language: 'en', forced: false, hearing_impaired: false, state: 'wanted', tries: 0 });
+			const missing = offset === 0 ? [row(1101, 77, 'Alpha'), row(1102, 77, 'Alpha'), row(1103, 78, 'Protected Beta')] : [row(1201, 127, 'Gamma')];
+			return json(route, { missing, total: 101, titles: [] });
+		}
 		if (path === '/library/copies' && method === 'GET') {
 			copyQueries.push(url);
 			const offset = Number(url.searchParams.get('offset') ?? 0);
@@ -193,7 +205,7 @@ async function mockCommunity(page: Page) {
 		return json(route, { error: `No fixture for ${method} ${path}` }, 404);
 	});
 
-	return { added, copyQueries };
+	return { added, copyQueries, briefQueries };
 }
 
 async function signedInCommunity(page: Page) {
@@ -286,10 +298,23 @@ for (const viewport of viewports) {
 			await verifyPage(page, testInfo, `${viewport.name}-series-results`);
 		});
 
+		test('Missing subtitles reads the posters of its rows only', async ({ page }) => {
+			const mocked = await signedInCommunity(page);
+			await page.goto('/library/missing-subtitles');
+			await expect(page.locator('img[src*="/e2e-art/77.png"]').first()).toBeVisible();
+			expect(mocked.briefQueries.map((url) => url.searchParams.get('ids'))).toEqual(['77,78']);
+			await page.getByRole('button', { name: 'More' }).click();
+			await expect(page.locator('img[src*="/e2e-art/127.png"]')).toBeVisible();
+			expect(mocked.briefQueries.map((url) => url.searchParams.get('ids'))).toEqual(['77,78', '127']);
+		});
+
 		test('combines codec filters and keeps selections across pages for an exact preview', async ({ page }, testInfo) => {
 			const mocked = await signedInCommunity(page);
 			await page.goto('/library/copies');
 			await expect(page.getByText('1–2 of 51')).toBeVisible();
+			// The row posters come from a read of those rows' titles, never the whole Library.
+			await expect(page.locator('img[src*="/e2e-art/77.png"]')).toBeVisible();
+			expect(mocked.briefQueries.map((url) => url.searchParams.get('ids'))).toEqual(['77,78']);
 			await page.getByTestId('copies-find-input').fill('star');
 			await page.getByLabel('Codec', { exact: true }).selectOption('h264');
 			await page.getByLabel('Sort', { exact: true }).selectOption('codec');
@@ -298,6 +323,8 @@ for (const viewport of viewports) {
 			await expect(page.getByLabel('Select Protected Beta, 1080p')).toBeDisabled();
 			await page.getByRole('button', { name: 'Next' }).click();
 			await expect(page.getByText('51–51 of 51')).toBeVisible();
+			await expect(page.locator('img[src*="/e2e-art/127.png"]')).toBeVisible();
+			expect(mocked.briefQueries.map((url) => url.searchParams.get('ids'))).toEqual(['77,78', '127']);
 			await page.getByLabel('Select Gamma, 1080p').check();
 			await expect(page.getByText('2 selected')).toBeVisible();
 			await page.getByRole('button', { name: 'Review', exact: true }).click();

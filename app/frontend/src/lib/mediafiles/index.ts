@@ -211,7 +211,7 @@ export { startPicks } from './organise.ts';
 export { startTicked, oneTickPerTrack, rematchAlbum, dropTrack } from './import-files.ts';
 export { switchPlan } from './parts.ts';
 export { tableMinWidth } from './table.ts';
-export { titleArt } from './title-art.ts';
+export { titleArt, titleArtOf } from './title-art.ts';
 export { titleQuery } from './library.ts';
 export { toggleCopy } from './copies.ts';
 export { trackFileLine } from './organise.ts';
