@@ -69,6 +69,9 @@ type DownloadRow struct {
 	// CanImport says a finished download still waits for its import, which
 	// Import again asks for.
 	CanImport bool `json:"can_import,omitempty"`
+	// ImportProgress is the share of the download's bytes the import has
+	// copied so far, from 0 to 1.
+	ImportProgress float64 `json:"import_progress,omitempty"`
 	// Processing says a plugin is working on the files before the import,
 	// and ProcessingNote is what it says it is doing.
 	Processing     bool   `json:"processing,omitempty"`
@@ -575,6 +578,8 @@ func (a *Web) DownloadsView(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 	}
+	// The sizes are final here, the client's real ones included.
+	markImportProgress(rows)
 	// Totals count every row, before the outside rows are paged: download
 	// speed from what is moving, upload from everything that sends (seeding
 	// torrents too).
