@@ -64,6 +64,71 @@ func spaceGluedNumber(s string) string {
 	return s[:m[3]] + " - " + s[m[4]:end] + " - " + s[m[8]:]
 }
 
+// Runs that cover a whole batch, read before the other show forms, and the
+// whole show by name, read after them.
+
+var (
+	// "All episodes 1-39", "Complete Episodes 1 to 52", "All Episodes (1-39)":
+	// every episode of a show that numbers them through, with no season.
+	reWholeRun = regexp.MustCompile(`(?i)\b(?:All|Complete|Full)` + sep + `(?:Episodes?|Episods?|Eps)` + sep + `?[(\[]?(\d{1,4})` + sep + `?(?:[-~–—～]|to)` + sep + `?(\d{1,4})\b`)
+	// "Complete 1-39 Episodes" (and the misspelt "Episods"): the same, numbers first.
+	reWholeRunFirst = regexp.MustCompile(`(?i)\b(?:All|Complete|Full)` + sep + `(\d{1,4})` + sep + `?(?:[-~–—～]|to)` + sep + `?(\d{1,4})` + sep + `(?:Episodes?|Episods?|Eps)\b`)
+	// "All Seasons", "The Complete Seasons": the whole show. Only for a show,
+	// since a film may be called that ("A Man for All Seasons"). "Complete
+	// Seasons 1-3" and "(1-3)" name the seasons; "All Seasons 1080p" does not.
+	reAllSeasons = regexp.MustCompile(`(?i)\b(?:(?:The` + sep + `)?Complete|All)` + sep + `Seasons\b(` + sep + `*[(\[]?\d{1,2}\b)?`)
+)
+
+// bareRange reads the running numbers of a batch that writes them without
+// brackets, and where they start and end in s. It returns nil for years, a
+// range that runs backwards and one that follows a season, an episode or
+// another count.
+func bareRange(s string) (numbers []int, start, end int) {
+	m := reAnimeRange.FindStringSubmatchIndex(s)
+	if m == nil || isYearNum(s[m[2]:m[3]]) {
+		return nil, 0, 0
+	}
+	before := strings.TrimSpace(s[:m[0]])
+	a, b := atoi(s[m[2]:m[3]]), atoi(s[m[4]:m[5]])
+	if b <= a || reSeasonBefore.MatchString(before) || reNotRange.MatchString(before) ||
+		reEpisodes.MatchString(before) || reSeasonRange.MatchString(before) {
+		return nil, 0, 0
+	}
+	return span(a, b), m[0], m[5]
+}
+
+// wholeRun reads a name that holds every episode of a show by running
+// number ("All episodes 1-39"). A season or an episode named before it makes
+// the numbers that season's, which the other forms read.
+func wholeRun(s string) (showHit, int, int, bool) {
+	for _, re := range []*regexp.Regexp{reWholeRun, reWholeRunFirst} {
+		m := re.FindStringSubmatchIndex(s)
+		if m == nil || isYearNum(s[m[2]:m[3]]) || isYearNum(s[m[4]:m[5]]) || seasonBefore(s[:m[0]]) {
+			continue
+		}
+		if sp := span(atoi(s[m[2]:m[3]]), atoi(s[m[4]:m[5]])); len(sp) > 1 {
+			return showHit{kind: KindAbsolute, n: ShowNumbers{Absolute: sp}}, m[0], m[1], true
+		}
+	}
+	return showHit{}, 0, 0, false
+}
+
+// allSeasons reads a show's name that says it holds the whole show ("All
+// Seasons"). It comes after the season and episode forms, so a name that also
+// gives its seasons or an episode ("All Seasons S01-S05") keeps them.
+func allSeasons(s string, show bool) (showHit, int, int, bool) {
+	if m := reAllSeasons.FindStringSubmatchIndex(s); m != nil && m[2] < 0 && show && !seasonBefore(s[:m[0]]) {
+		return showHit{kind: KindComplete}, m[0], m[1], true
+	}
+	return showHit{}, 0, 0, false
+}
+
+// seasonBefore says a season or an episode is named in the text before a run.
+func seasonBefore(before string) bool {
+	before = strings.TrimSpace(before)
+	return reSeasonBefore.MatchString(before) || reEpisodes.MatchString(before) || reSeasonRange.MatchString(before)
+}
+
 // QuotedFile is the video file a Usenet subject quotes next to its file
 // counter ("[1/8] \"[Group] Show - 02 [1080p].mkv\""). The words around it
 // win when they say anything the file's name does not ("Second Season").

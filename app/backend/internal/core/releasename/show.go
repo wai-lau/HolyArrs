@@ -273,29 +273,14 @@ func findShow(s string, anime, show, file bool) (showHit, int, int, bool) {
 	return h, start, end, ok
 }
 
-// bareRange reads the running numbers of a batch that writes them without
-// brackets, and where they start and end in s. It returns nil for years, a
-// range that runs backwards and one that follows a season, an episode or
-// another count.
-func bareRange(s string) (numbers []int, start, end int) {
-	m := reAnimeRange.FindStringSubmatchIndex(s)
-	if m == nil || isYearNum(s[m[2]:m[3]]) {
-		return nil, 0, 0
-	}
-	before := strings.TrimSpace(s[:m[0]])
-	a, b := atoi(s[m[2]:m[3]]), atoi(s[m[4]:m[5]])
-	if b <= a || reSeasonBefore.MatchString(before) || reNotRange.MatchString(before) ||
-		reEpisodes.MatchString(before) || reSeasonRange.MatchString(before) {
-		return nil, 0, 0
-	}
-	return span(a, b), m[0], m[5]
-}
-
 func findNumbers(s string, anime, show, file bool) (showHit, int, int, bool) {
 	if anime {
 		if sp, start, end := bareRange(s); sp != nil {
 			return showHit{kind: KindAbsolute, n: ShowNumbers{Absolute: sp}}, start, end, true
 		}
+	}
+	if h, start, end, ok := wholeRun(s); ok {
+		return h, start, end, true
 	}
 	if m := reMultiSeason.FindStringSubmatchIndex(s); m != nil {
 		a, b := atoi(s[m[2]:m[3]]), atoi(s[m[4]:m[5]])
@@ -383,6 +368,9 @@ func findNumbers(s string, anime, show, file bool) (showHit, int, int, bool) {
 	}
 	if m := reComplete.FindStringIndex(s); m != nil {
 		return showHit{kind: KindComplete}, m[0], m[1], true
+	}
+	if h, start, end, ok := allSeasons(s, show); ok {
+		return h, start, end, true
 	}
 	if m := reOVA.FindStringSubmatchIndex(s); m != nil {
 		return showHit{kind: KindSpecial, n: ShowNumbers{Seasons: []int{0}, Episodes: []int{atoi(s[m[2]:m[3]])}, Special: true}}, m[0], m[1], true
