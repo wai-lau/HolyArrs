@@ -124,10 +124,11 @@ func isPack(p releasename.Result) bool {
 	case releasename.KindSeasonPack, releasename.KindMultiSeason, releasename.KindComplete:
 		return true
 	}
-	return false
+	return p.Show != nil && p.Show.WholeRun
 }
 
-// IsPack says a show Release holds one or more whole seasons.
+// IsPack says a show Release holds one or more whole seasons, also as a run
+// of every episode ("All Episodes 1-39").
 func IsPack(p releasename.Result) bool { return isPack(p) }
 
 // MatchEpisodes finds the episodes of a show that a Release holds, using

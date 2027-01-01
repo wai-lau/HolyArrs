@@ -37,8 +37,8 @@ var (
 	reLastBrack  = regexp.MustCompile(`\[([^\[\]]+)\]\s*$`)
 	reBitDepth   = regexp.MustCompile(`(?i)^(8|10|12)-bit,?$`)
 	reCRC        = regexp.MustCompile(`\s*\[[0-9A-Fa-f]{8}\]\s*$`)
-	reNumNext    = regexp.MustCompile(`(?i)^(?:EP?|[XS])?\d{1,4}(?:E\d{1,4}|v\d|END)?$`)
-	reLeadBrack  = regexp.MustCompile(`^\[([^\[\]]+)\]\s*`) // a group name may hold spaces: [Lab Fansub]
+	reNumNext    = regexp.MustCompile(`(?i)^(?:EP?|[XS])?\d{1,4}(?:E\d{1,4}|v\d|END)?,?$`) // "1-39, 1080p"
+	reLeadBrack  = regexp.MustCompile(`^\[([^\[\]]+)\]\s*`)                                // a group name may hold spaces: [Lab Fansub]
 	reResWord    = regexp.MustCompile(`^(480|576|720|1080|2160)[pi]$`)
 	reYear       = regexp.MustCompile(`^(19|20)\d\d$`)
 	reParenYear  = regexp.MustCompile(`\s\((19|20)\d\d\)(\s|$)`)
@@ -249,7 +249,10 @@ type ShowNumbers struct {
 	AirDate  string `json:"air_date,omitempty"` // YYYY-MM-DD (daily shows)
 	Absolute []int  `json:"absolute,omitempty"` // anime running numbers
 	Special  bool   `json:"special,omitempty"`  // season 0, episode 0, OVA
-	Conf     Conf   `json:"conf"`               // guess when a number may be something else
+	// WholeRun says Absolute is a run of every episode ("All Episodes 1-39"):
+	// a pack, of one season or several.
+	WholeRun bool `json:"whole_run,omitempty"`
+	Conf     Conf `json:"conf"` // guess when a number may be something else
 	// Name is the episode name a single-episode or daily name gives after its
 	// numbers ("Show.S07E13.Ultimatum.1080p": "Ultimatum"); "" when none.
 	Name string `json:"name,omitempty"`

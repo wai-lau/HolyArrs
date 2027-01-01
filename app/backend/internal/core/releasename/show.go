@@ -395,7 +395,7 @@ func findNumbers(s string, anime, show, file bool) (showHit, int, int, bool) {
 		return h, from, end, true
 	}
 	// A running number only for an anime name or a show search, never a year.
-	if m := reAbsolute.FindStringSubmatchIndex(s); m != nil && (anime || show) && !isYearNum(s[m[2]:m[3]]) {
+	if m := reAbsolute.FindStringSubmatchIndex(s); m != nil && (anime || show) && !isYearNum(s[m[2]:m[3]]) && !inWholeRun(s, m[2]) {
 		a := atoi(s[m[2]:m[3]])
 		h := showHit{kind: KindAbsolute, n: ShowNumbers{Absolute: []int{a}}}
 		if m[4] >= 0 {
@@ -437,7 +437,7 @@ func findNumbers(s string, anime, show, file bool) (showHit, int, int, bool) {
 		if eps, fix, start, end, ok := bareEpisodes(s, file); ok {
 			return showHit{kind: KindAbsolute, n: ShowNumbers{Absolute: eps}, fix: fix}, start, end, true
 		}
-		if m := reAnimeBare.FindStringSubmatchIndex(s); m != nil && !isYearNum(s[m[2]:m[3]]) && !tagNumbers[atoi(s[m[2]:m[3]])] {
+		if m := reAnimeBare.FindStringSubmatchIndex(s); m != nil && !isYearNum(s[m[2]:m[3]]) && !tagNumbers[atoi(s[m[2]:m[3]])] && !inWholeRun(s, m[2]) {
 			h := showHit{kind: KindAbsolute, n: ShowNumbers{Absolute: []int{atoi(s[m[2]:m[3]])}}}
 			if m[4] >= 0 {
 				h.fix = atoi(s[m[4]:m[5]]) - 1

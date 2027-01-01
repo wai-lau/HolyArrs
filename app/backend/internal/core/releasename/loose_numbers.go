@@ -68,15 +68,27 @@ func spaceGluedNumber(s string) string {
 // Runs that hold every episode, or the whole show, with no season.
 
 var (
+	// wholeRunWords start a run of every episode: "All", "Complete", "Full",
+	// also "The Complete" and "Complete All".
+	wholeRunWords = `(?i)\b(?:The` + sep + `)?(?:Complete` + sep + `(?:All` + sep + `)?|All` + sep + `|Full` + sep + `)`
+	// runDash joins the first and the last number of a run: "1-39", "1 - 39",
+	// "1 ~ 39", "1 to 39".
+	runDash = sep + `*(?:[-~–—～]|to)` + sep + `*`
+)
+
+var (
 	// reWholeRun is "All episodes 1-39", "Complete Episodes 1 to 52", "All
-	// Eps. (1-39)", "All Episodes: 1-39v2": every episode of a show that numbers
-	// them through.
-	reWholeRun = regexp.MustCompile(`(?i)\b(?:All|Complete|Full)` + sep + `(?:Episodes?|Episods?|Eps?\.?)` + sep + `?:?` + sep + `*[(\[]?(\d{1,4})` + sep + `?(?:[-~–—～]|to)` + sep + `?(\d{1,4})(?:v\d|END)?\b`)
+	// Eps. (1-39)", "The Complete Episodes - 1 - 39", "All Episodes: 1-39v2":
+	// every episode of a show that numbers them through. "All Episode 1-39" is
+	// read before, as episodes of the first season.
+	reWholeRun = regexp.MustCompile(wholeRunWords + `(?:Episodes|Episods|Eps\.?)` + sep + `*[-:]?` + sep + `*[(\[]?(\d{1,4})` + runDash + `(\d{1,4})(?:v\d|END)?\b`)
 	// reWholeRunFirst is "Complete 1-39 Episodes" (and the misspelt "Episods").
-	reWholeRunFirst = regexp.MustCompile(`(?i)\b(?:All|Complete|Full)` + sep + `(\d{1,4})` + sep + `?(?:[-~–—～]|to)` + sep + `?(\d{1,4})` + sep + `(?:Episodes?|Episods?|Eps)\b`)
+	reWholeRunFirst = regexp.MustCompile(wholeRunWords + `(\d{1,4})` + runDash + `(\d{1,4})` + sep + `(?:Episodes?|Episods?|Eps)\b`)
 	// reMoreRuns is a second range after the first: "1-13 and 14-26" holds more
-	// than the first run, which is then not read.
-	reMoreRuns = regexp.MustCompile(`(?i)^[)\]]?` + sep + `*(?:and|[+,&])` + sep + `*\d`)
+	// than the first run, which is then not read. A number alone after it
+	// ("1-39, 1080p", "1-39 + 2 OVAs") is no second run, unless it ends the
+	// name: the group step took "-26" from "1-13 and 14-26".
+	reMoreRuns = regexp.MustCompile(`(?i)^[)\]]?` + sep + `*(?:and|[+,&])` + sep + `*\d{1,4}(?:` + runDash + `\d{1,4}\b|` + sep + `*$)`)
 	// reCountWord before a run, with its number, says the run is a part's:
 	// "Series 2 All Episodes 1-12", "Second Season", "Vol 2". A season form has
 	// not read it, so the name is left unread. The word alone may be part of
@@ -98,6 +110,19 @@ func lastForms(s string, anime, show bool) (showHit, int, int, bool) {
 	if h, start, end, ok := actNumber(s, anime && show); ok {
 		return h, start, end, true
 	}
+	if h, start, end, ok := wholeRun(s); ok {
+		return h, start, end, true
+	}
+	// "All Seasons 5.1" gives no season: 5.1 is the sound.
+	if m := reAllSeasons.FindStringSubmatchIndex(s); m != nil && (m[2] < 0 || reListChannels.MatchString(s[m[3]:])) && show {
+		return showHit{kind: KindComplete}, m[0], m[1], true
+	}
+	return showHit{}, 0, 0, false
+}
+
+// wholeRun reads a run of every episode ("All Episodes 1-39"), and where it
+// starts and ends in s. WholeRun marks it as a pack.
+func wholeRun(s string) (showHit, int, int, bool) {
 	for _, re := range []*regexp.Regexp{reWholeRun, reWholeRunFirst} {
 		m := re.FindStringSubmatchIndex(s)
 		if m == nil || isYearNum(s[m[2]:m[3]]) || isYearNum(s[m[4]:m[5]]) || reMoreRuns.MatchString(s[m[1]:]) ||
@@ -105,13 +130,17 @@ func lastForms(s string, anime, show bool) (showHit, int, int, bool) {
 			continue
 		}
 		if sp := span(atoi(s[m[2]:m[3]]), atoi(s[m[4]:m[5]])); len(sp) > 1 {
-			return showHit{kind: KindAbsolute, n: ShowNumbers{Absolute: sp}}, m[0], m[1], true
+			return showHit{kind: KindAbsolute, n: ShowNumbers{Absolute: sp, WholeRun: true}}, m[0], m[1], true
 		}
 	}
-	if m := reAllSeasons.FindStringSubmatchIndex(s); m != nil && m[2] < 0 && show {
-		return showHit{kind: KindComplete}, m[0], m[1], true
-	}
 	return showHit{}, 0, 0, false
+}
+
+// inWholeRun says the number at i in s is part of a run of every episode
+// ("All Episodes 1 - 39"), which is read last: it is no running number alone.
+func inWholeRun(s string, i int) bool {
+	_, start, end, ok := wholeRun(s)
+	return ok && start <= i && i < end
 }
 
 // bareRange reads the running numbers of a batch that writes them without
