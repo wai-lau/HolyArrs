@@ -176,6 +176,7 @@ The same page sets the free space an import must leave (default and minimum 100 
 | `The.Late.Lamp.Show.2025.03.14.mkv` | The episode that aired that day |
 | `[Group] Starfall Kitchen - 112.mkv` | Running number 112 |
 | `0112 Starfall Kitchen S03E12.mkv` | Season 3, episode 12, when 112 is that episode's running number |
+| `Copper Valley 012 - The Arrival, Part 1.avi` | Running number 12: a number with a leading zero, then a dash and the episode's name. `Part 1` belongs to that name |
 
 </details>
 

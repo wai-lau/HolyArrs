@@ -14,6 +14,15 @@ var (
 	// reGluedNumber is the number of a dotted name with nothing but its
 	// dashes around it: "Tales.Of.Eternia-13-The.Departure".
 	reGluedNumber = regexp.MustCompile(`(\p{L})-(\d{2,3})(v\d)?-(\p{L})`)
+	// reNumberedTitle is an episode's running number, padded with a zero, right
+	// after the show's name and before the episode's own name: "Show 001 - The
+	// Arrival, Part 1", "Show 019- The Night Runner". The zero keeps out a number
+	// that is part of the name ("The 100 - Pilot"), and a letter after the dash
+	// keeps out a range ("Show 01 - 12"). A version ("001v2") and an en or em dash count.
+	reNumberedTitle = regexp.MustCompile(`\S\s(0\d{1,3})(?:v\d)?\s?[-–—]\s+\p{L}`)
+	// reJoinedBefore is a number joined to the one that follows: "001 - 002 -
+	// Name" and "01 & 02 - Name" hold both, which the range forms read.
+	reJoinedBefore = regexp.MustCompile(`\d\s*[-–—~～&+]$`)
 	// rePostCounter is the file counter of a Usenet subject: "[1/8]", "(01/13)".
 	rePostCounter = regexp.MustCompile(`[\[(]\d{1,4}/\d{1,4}[\])]`)
 	// reYearNext is a year right after a number: "Act 2 (1993)" is a movie.
@@ -44,6 +53,35 @@ func actNumber(s string, ok bool) (showHit, int, int, bool) {
 		return showHit{}, 0, 0, false
 	}
 	return episodeHit(1, []int{atoi(s[m[2]:m[3]])}), m[0], m[3], true
+}
+
+// numberedTitle reads reNumberedTitle as the episode with that running number.
+// It is read only for a show, where a bare number is expected; a word such as
+// "Season" or "Part", or a season ("S01"), before the number makes it count
+// that instead.
+func numberedTitle(s string) (showHit, int, int, bool) {
+	m := reNumberedTitle.FindStringSubmatchIndex(s)
+	if m == nil {
+		return showHit{}, 0, 0, false
+	}
+	if before := strings.TrimSpace(s[:m[2]]); reNotRange.MatchString(before) || reJoinedBefore.MatchString(before) || reSeasonBefore.MatchString(before) {
+		return showHit{}, 0, 0, false
+	}
+	n := atoi(s[m[2]:m[3]])
+	if n == 0 {
+		return showHit{}, 0, 0, false
+	}
+	return showHit{kind: KindAbsolute, n: ShowNumbers{Absolute: []int{n}}}, m[2], m[3], true
+}
+
+// beforeRunningNumber reads a Czech season ("- 4 série") and, for a show or an
+// anime name, "Show 001 - Episode Name", before "Part 1" in that name could be
+// read as an episode.
+func beforeRunningNumber(s string, show bool) (showHit, int, int, bool) {
+	if h, from, end, ok := czechSeason(s); ok || !show {
+		return h, from, end, ok
+	}
+	return numberedTitle(s)
 }
 
 // spaceGluedNumber sets such a number in the title apart, so it reads as
