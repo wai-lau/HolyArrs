@@ -76,11 +76,13 @@ var (
 	reWholeRunFirst = regexp.MustCompile(`(?i)\b(?:All|Complete|Full)` + sep + `(\d{1,4})` + sep + `?(?:[-~–—～]|to)` + sep + `?(\d{1,4})` + sep + `(?:Episodes?|Episods?|Eps)\b`)
 	// reMoreRuns is a second range after the first: "1-13 and 14-26" holds more
 	// than the first run, which is then not read.
-	reMoreRuns = regexp.MustCompile(`(?i)^[)\]]?\s*(?:and|[+,&])\s*\d`)
-	// reCountWord before a run says it is a part's: "Series 2 All Episodes
-	// 1-12", "Second Season", "Vol 2". A season form has not read it, so the
-	// name is left unread.
-	reCountWord = regexp.MustCompile(`(?i)\b(?:Seasons?|Series|Saison|Staffel|Temporada|Stagione|Vol(?:ume)?|Books?|Parts?|Cours?)\b`)
+	reMoreRuns = regexp.MustCompile(`(?i)^[)\]]?` + sep + `*(?:and|[+,&])` + sep + `*\d`)
+	// reCountWord before a run, with its number, says the run is a part's:
+	// "Series 2 All Episodes 1-12", "Second Season", "Vol 2". A season form has
+	// not read it, so the name is left unread. The word alone may be part of
+	// the show's name ("Parts Unknown", "Book Club").
+	reCountWord = regexp.MustCompile(`(?i)\b(?:(?:Seasons?|Series|Saison|Staffel|Temporada|Stagione|Vol(?:ume)?|Books?|Parts?|Cours?)` +
+		sep + `*(?:\d|[IVX]+\b)|(?:\d{1,2}(?:st|nd|rd|th)|Second|Third|Fourth|Fifth|Final)` + sep + `+Season)`)
 	// reAllSeasons is "All Seasons", "The Complete Seasons", "Complete All
 	// Seasons": the whole show. Only for a show, since a film may be called that
 	// ("A Man for All Seasons"). "Complete Seasons 1-3", "(1-3)" and "I-V" name
