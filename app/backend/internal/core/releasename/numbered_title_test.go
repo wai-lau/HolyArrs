@@ -29,6 +29,11 @@ func TestNumberedTitle(t *testing.T) {
 		{"Copper Valley 012 -The Arrival.mkv", 12, "Copper Valley"},
 		{"Copper Valley 012 - 'Quoted' Name.mkv", 12, "Copper Valley"},
 		{"Copper Valley 012 - ...And Then.mkv", 12, "Copper Valley"},
+		{"Copper.Valley.012.-.Pilot.mkv", 12, "Copper Valley"},
+		{"Copper_Valley_012_-_Pilot.1080p.mkv", 12, "Copper Valley"},
+		{"Copper Valley 012 - Season of Rain.mkv", 12, "Copper Valley"},
+		{"Mister Ed 012 - The Arrival, Part 1.avi", 12, "Mister Ed"},
+		{"The Jungle Book 012 - Name.avi", 12, "The Jungle Book"},
 	}
 	for _, c := range cases {
 		r := Parse(c.name, Hints{Show: true})
@@ -38,39 +43,60 @@ func TestNumberedTitle(t *testing.T) {
 				c.name, r.Kind.Value, r.Title.Value, r.Show, c.abs, c.title)
 		}
 	}
-	// Not this form: no zero before the number (part of the name), a number
-	// after the dash (a range), a word that says what the number counts, or a
-	// season given.
+	// A season or an episode named another way is read as before: a word
+	// before the number says it counts seasons, or the name after the dash
+	// starts with a season or an episode. Dots stand for spaces.
 	keep := []struct{ name, wantKind string }{
 		{"Copper Valley Season 01 - The Beginning.mkv", KindSeasonPack},
+		{"Copper.Valley.Season.01.-.The.Beginning.1080p.WEB-X", KindSeasonPack},
 		{"Copper Valley Saison 01 - Le Debut.mkv", KindSeasonPack},
+		{"Copper.Valley.Saison.01.-.Le.Debut.mkv", KindSeasonPack},
 		{"Copper Valley Staffel 01 - Der Anfang.mkv", KindSeasonPack},
+		{"Шоу Сезон 01 - Начало", KindSeasonPack},
 		{"Copper Valley 05 - S2.mkv", KindSeasonPack},
+		{"Copper Valley 05 - Season 2.mkv", KindSeasonPack},
+		{"Copper Valley 05 - Saison 2.mkv", KindSeasonPack},
+		{"Шоу 05 - Сезон 2", KindSeasonPack},
+		{"Copper Valley 02 - E05.mkv", KindEpisode},
+		{"Copper Valley 02 - Ep05.mkv", KindEpisode},
+		{"Copper Valley 02 - Episode 05 - Name.mkv", KindEpisode},
+		{"Copper Valley Part 01 - Arrival.mkv", KindEpisode},
+		{"Copper.Valley.Part.01.-.Arrival.mkv", KindEpisode},
 	}
 	for _, c := range keep {
 		if r := Parse(c.name, Hints{Show: true}); r.Kind.Value != c.wantKind {
 			t.Errorf("%s: kind %s show %+v, want %s", c.name, r.Kind.Value, r.Show, c.wantKind)
 		}
 	}
+	// Not a running number: no zero before it (part of the name), a number
+	// after the dash (a range), a word before it that says what it counts, or
+	// two numbers joined. The kind, where given, stays as it was.
 	never := []struct {
-		name string
-		n    int
+		name, kind string
+		n          int
 	}{
-		{"The 100 - Pilot.mkv", 100},
-		{"Copper 01 - 12 1080p", 1},
-		{"Copper Valley Part 01 - Arrival.mkv", 1},
-		{"Copper Valley Vol 01 - Arrival.mkv", 1},
-		{"Copper Valley 000 - Unaired.mkv", 0},
-		{"Copper Valley S01 001 - The Arrival.avi", 1},
-		{"Copper Valley 001 & 002 - The Arrival.avi", 2},
-		{"Copper Valley 012, 013 - The Arrival.avi", 13},
-		{"Copper Valley 012 and 013 - The Arrival.avi", 13},
-		{"Copper Valley NCOP 01 - Opening.mkv", 1},
-		{"Copper Valley Chapter 01 - Arrival.mkv", 1},
+		{"The 100 - Pilot.mkv", "movie", 100},
+		{"Copper 01 - 12 1080p", "", 1},
+		{"Copper Valley Vol 01 - Arrival.mkv", "movie", 1},
+		{"Copper.Valley.Vol.01.-.Arrival.mkv", "movie", 1},
+		{"Copper Valley 000 - Unaired.mkv", "movie", 0},
+		{"Copper Valley S01 001 - The Arrival.avi", KindSeasonPack, 1},
+		{"Copper Valley 001 & 002 - The Arrival.avi", "movie", 2},
+		{"Copper.Valley.001.&.002.-.The.Arrival.avi", "movie", 2},
+		{"Copper Valley 012, 013 - The Arrival.avi", "movie", 13},
+		{"Copper.Valley.012,.013.-.The.Arrival.avi", "movie", 13},
+		{"Copper Valley 012 and 013 - The Arrival.avi", "movie", 13},
+		{"Copper Valley NCOP 01 - Opening.mkv", "movie", 1},
+		{"Copper.Valley.NCOP.01.-.Opening.mkv", "movie", 1},
+		{"Copper Valley ED 01 - Ending.mkv", "movie", 1},
+		{"Copper Valley Chapter 01 - Arrival.mkv", "movie", 1},
+		{"Copper.Valley.Chapter.01.-.Arrival.mkv", "movie", 1},
+		{"Copper Valley Řada 01 - Name.mkv", "", 1},
 	}
 	for _, c := range never {
-		if r := Parse(c.name, Hints{Show: true}); r.Kind.Value == KindAbsolute && r.Show != nil && slices.Contains(r.Show.Absolute, c.n) {
-			t.Errorf("%s: read as running number %v", c.name, r.Show.Absolute)
+		r := Parse(c.name, Hints{Show: true})
+		if r.Kind.Value == KindAbsolute && r.Show != nil && slices.Contains(r.Show.Absolute, c.n) || c.kind != "" && r.Kind.Value != c.kind {
+			t.Errorf("%s: kind %s show %+v, want %s and not running number %d", c.name, r.Kind.Value, r.Show, c.kind, c.n)
 		}
 	}
 	// Two numbers joined before the name are a range, read as before.
@@ -83,6 +109,9 @@ func TestNumberedTitle(t *testing.T) {
 		if r := Parse(name, Hints{}); r.Kind.Value == KindAbsolute {
 			t.Errorf("film %s: read as running number %+v", name, r.Show)
 		}
+	}
+	if r := Parse("Agent.007.-.GRP.mkv", Hints{}); r.Group.Value != "GRP" {
+		t.Errorf("film: group %q, want GRP", r.Group.Value)
 	}
 }
 

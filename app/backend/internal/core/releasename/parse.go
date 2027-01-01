@@ -432,7 +432,8 @@ func Parse(name string, h Hints) Result {
 	var trailing []string
 	if leadGroup != "" {
 		r.Group = sure(leadGroup)
-	} else if i := strings.LastIndexByte(s, '-'); i > 0 && i < len(s)-1 && s[i-1] != ' ' && s[i+1] != ' ' {
+	} else if i := strings.LastIndexByte(s, '-'); i > 0 && i < len(s)-1 && s[i-1] != ' ' && s[i+1] != ' ' &&
+		!(h.Show && strings.ContainsRune("._", rune(s[i+1])) && reDottedNumberDash.MatchString(s[:i])) {
 		tail := s[i+1:]
 		// "[DV.WEB-GROUP]": tags and the group in one last bracket. The
 		// closing bracket is not a word after the group.

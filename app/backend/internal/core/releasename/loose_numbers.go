@@ -28,9 +28,15 @@ var (
 	reJoinedBefore = regexp.MustCompile(`(?i)\d(?:\s*[-–—~～&+,]|\s+and)$`)
 	// reCountsBefore is a word before the number that says it counts something
 	// else, past those of reNotRange: "Saison 01 - ", "NCOP 01 - ", "Arc 01 - ".
-	reCountsBefore = regexp.MustCompile(`(?i)\b(?:Stagione|Saison|Temporada|Staffel|S[eé]ri[ea]|Sez[oó]na|Řada|NC(?:OP|ED)|OP|ED|Books?|Chapters?|Arcs?|Cours?)$`)
-	// reSeasonFirst is a season at the start of the episode's name: "Show 05 - S2".
-	reSeasonFirst = regexp.MustCompile(`(?i)^S\d{1,2}(?:E\d|\b)`)
+	// OP and ED count only in capitals, so "Mister Ed 012 - Name" is an
+	// episode. Go's \b knows no letters past ASCII ("Řada", "Сезон").
+	reCountsBefore = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}_])(?:Stagione|Saison|Temporada|Staffel|S[eé]ri[ea]|Sez[oó]na|Řada|Сезон|NC(?:OP|ED)|(?-i:OP|ED)|Chapters?|Arcs?|Cours?)$`)
+	// reNumbersFirst is a season or an episode at the start of the episode's
+	// name: "Show 05 - S2", "Show 05 - Season 2", "Show 02 - E05".
+	reNumbersFirst = regexp.MustCompile(`(?i)^(?:S\d{1,2}(?:E\d|\b)|(?:E|Ep|Episode|Season|Saison|Staffel|Temporada|Stagione|Сезон)` + sep + `?\d)`)
+	// reDottedNumberDash is "Show.012.-." before the episode's name: that
+	// hyphen stands for " - ", and the word after it is not the group.
+	reDottedNumberDash = regexp.MustCompile(`[._]0\d{1,3}(?:v\d)?[._]$`)
 	// rePostCounter is the file counter of a Usenet subject: "[1/8]", "(01/13)".
 	rePostCounter = regexp.MustCompile(`[\[(]\d{1,4}/\d{1,4}[\])]`)
 	// reYearNext is a year right after a number: "Act 2 (1993)" is a movie.
@@ -75,9 +81,9 @@ func numberedTitle(s string) (showHit, int, int, bool) {
 	if m == nil {
 		return showHit{}, 0, 0, false
 	}
-	before := strings.TrimSpace(s[:m[2]])
+	before := strings.TrimSpace(strings.NewReplacer(".", " ", "_", " ").Replace(s[:m[2]]))
 	if reNotRange.MatchString(before) || reCountsBefore.MatchString(before) || reJoinedBefore.MatchString(before) ||
-		reSeasonBefore.MatchString(before) || reSeasonFirst.MatchString(s[m[6]:]) {
+		reSeasonBefore.MatchString(before) || reNumbersFirst.MatchString(s[m[6]:]) {
 		return showHit{}, 0, 0, false
 	}
 	n := atoi(s[m[2]:m[3]])
