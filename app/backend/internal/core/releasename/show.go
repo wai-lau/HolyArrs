@@ -279,9 +279,6 @@ func findNumbers(s string, anime, show, file bool) (showHit, int, int, bool) {
 			return showHit{kind: KindAbsolute, n: ShowNumbers{Absolute: sp}}, start, end, true
 		}
 	}
-	if h, start, end, ok := wholeRun(s); ok {
-		return h, start, end, true
-	}
 	if m := reMultiSeason.FindStringSubmatchIndex(s); m != nil {
 		a, b := atoi(s[m[2]:m[3]]), atoi(s[m[4]:m[5]])
 		if sp := span(a, b); sp != nil {
@@ -368,9 +365,6 @@ func findNumbers(s string, anime, show, file bool) (showHit, int, int, bool) {
 	}
 	if m := reComplete.FindStringIndex(s); m != nil {
 		return showHit{kind: KindComplete}, m[0], m[1], true
-	}
-	if h, start, end, ok := allSeasons(s, show); ok {
-		return h, start, end, true
 	}
 	if m := reOVA.FindStringSubmatchIndex(s); m != nil {
 		return showHit{kind: KindSpecial, n: ShowNumbers{Seasons: []int{0}, Episodes: []int{atoi(s[m[2]:m[3]])}, Special: true}}, m[0], m[1], true
@@ -516,7 +510,7 @@ func findNumbers(s string, anime, show, file bool) (showHit, int, int, bool) {
 			return showHit{kind: KindEpisode, n: ShowNumbers{Seasons: []int{1}, Episodes: []int{n}}}, m[0], m[1], true
 		}
 	}
-	return actNumber(s, anime && show)
+	return lastForms(s, anime, show)
 }
 
 // latinRun drops the CJK alt-titles that fansub names put before, after or
