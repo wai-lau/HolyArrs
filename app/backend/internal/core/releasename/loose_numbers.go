@@ -16,13 +16,21 @@ var (
 	reGluedNumber = regexp.MustCompile(`(\p{L})-(\d{2,3})(v\d)?-(\p{L})`)
 	// reNumberedTitle is an episode's running number, padded with a zero, right
 	// after the show's name and before the episode's own name: "Show 001 - The
-	// Arrival, Part 1", "Show 019- The Night Runner". The zero keeps out a number
-	// that is part of the name ("The 100 - Pilot"), and a letter after the dash
-	// keeps out a range ("Show 01 - 12"). A version ("001v2") and an en or em dash count.
-	reNumberedTitle = regexp.MustCompile(`\S\s(0\d{1,3})(?:v\d)?\s?[-–—]\s+\p{L}`)
+	// Arrival, Part 1", "Show 019- The Night Runner", "Show.001.-.The.Arrival".
+	// The zero keeps out most numbers that are part of the name ("The 100 -
+	// Pilot"), and a letter after the dash keeps out a range ("Show 01 - 12").
+	// A version ("001v2"), an en or em dash, and a quote or bracket before the
+	// name count. A dash before the number ("Show - 001 - Name") is the running
+	// number form itself, read as before.
+	reNumberedTitle = regexp.MustCompile(`[^\s._\-–—~～]` + sep + `(0\d{1,3})(?:v(\d))?(?:` + sep + `?[-–—]` + sep + `+|` + sep + `[-–—])["'“‘(]?(\p{L})`)
 	// reJoinedBefore is a number joined to the one that follows: "001 - 002 -
-	// Name" and "01 & 02 - Name" hold both, which the range forms read.
-	reJoinedBefore = regexp.MustCompile(`\d\s*[-–—~～&+]$`)
+	// Name", "01 & 02 - Name" and "01, 02 - Name" hold both.
+	reJoinedBefore = regexp.MustCompile(`(?i)\d(?:\s*[-–—~～&+,]|\s+and)$`)
+	// reCountsBefore is a word before the number that says it counts something
+	// else, past those of reNotRange: "Saison 01 - ", "NCOP 01 - ", "Arc 01 - ".
+	reCountsBefore = regexp.MustCompile(`(?i)\b(?:Stagione|Saison|Temporada|Staffel|S[eé]ri[ea]|Sez[oó]na|Řada|NC(?:OP|ED)|OP|ED|Books?|Chapters?|Arcs?|Cours?)$`)
+	// reSeasonFirst is a season at the start of the episode's name: "Show 05 - S2".
+	reSeasonFirst = regexp.MustCompile(`(?i)^S\d{1,2}(?:E\d|\b)`)
 	// rePostCounter is the file counter of a Usenet subject: "[1/8]", "(01/13)".
 	rePostCounter = regexp.MustCompile(`[\[(]\d{1,4}/\d{1,4}[\])]`)
 	// reYearNext is a year right after a number: "Act 2 (1993)" is a movie.
@@ -55,27 +63,40 @@ func actNumber(s string, ok bool) (showHit, int, int, bool) {
 	return episodeHit(1, []int{atoi(s[m[2]:m[3]])}), m[0], m[3], true
 }
 
-// numberedTitle reads reNumberedTitle as the episode with that running number.
-// It is read only for a show, where a bare number is expected; a word such as
-// "Season" or "Part", or a season ("S01"), before the number makes it count
-// that instead.
+// numberedTitle reads reNumberedTitle as the episode with that running number,
+// as "Show - 001 - Name" is read: its tags after the name are kept and "v2" is
+// the second version. It is read only in a show search, where a bare number is
+// expected. A word such as "Season" or "Part", or a season ("S01"), before the
+// number makes it count that instead. A show whose name itself ends in such a
+// number ("Agent 007 - Name") is read as episode 7 of "Agent", which the search
+// for that show then turns away by its name, as it did the film it was read as.
 func numberedTitle(s string) (showHit, int, int, bool) {
 	m := reNumberedTitle.FindStringSubmatchIndex(s)
 	if m == nil {
 		return showHit{}, 0, 0, false
 	}
-	if before := strings.TrimSpace(s[:m[2]]); reNotRange.MatchString(before) || reJoinedBefore.MatchString(before) || reSeasonBefore.MatchString(before) {
+	before := strings.TrimSpace(s[:m[2]])
+	if reNotRange.MatchString(before) || reCountsBefore.MatchString(before) || reJoinedBefore.MatchString(before) ||
+		reSeasonBefore.MatchString(before) || reSeasonFirst.MatchString(s[m[6]:]) {
 		return showHit{}, 0, 0, false
 	}
 	n := atoi(s[m[2]:m[3]])
 	if n == 0 {
 		return showHit{}, 0, 0, false
 	}
-	return showHit{kind: KindAbsolute, n: ShowNumbers{Absolute: []int{n}}}, m[2], m[3], true
+	h := showHit{kind: KindAbsolute, n: ShowNumbers{Absolute: []int{n}}}
+	end := m[3]
+	if m[4] >= 0 {
+		h.fix, end = atoi(s[m[4]:m[5]])-1, m[5]
+	}
+	if strings.ContainsRune(" ._", rune(s[end])) {
+		end++ // " - Name [tags]" then reads as after "- 001 ", tags and all
+	}
+	return h, m[2], end, true
 }
 
-// beforeRunningNumber reads a Czech season ("- 4 série") and, for a show or an
-// anime name, "Show 001 - Episode Name", before "Part 1" in that name could be
+// beforeRunningNumber reads a Czech season ("- 4 série") and, in a show
+// search, "Show 001 - Episode Name", before "Part 1" in that name could be
 // read as an episode.
 func beforeRunningNumber(s string, show bool) (showHit, int, int, bool) {
 	if h, from, end, ok := czechSeason(s); ok || !show {

@@ -411,7 +411,7 @@ func findNumbers(s string, anime, show, file bool) (showHit, int, int, bool) {
 		return h, m[0], m[1], true
 	}
 	// Before the running number, which would take "- 4 série" or "Show 001 - Name".
-	if h, from, end, ok := beforeRunningNumber(s, show || anime); ok {
+	if h, from, end, ok := beforeRunningNumber(s, show); ok {
 		return h, from, end, true
 	}
 	// A running number only for an anime name or a show search, never a year.
