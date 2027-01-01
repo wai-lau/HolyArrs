@@ -1,6 +1,7 @@
 package mediafiles
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -120,6 +121,11 @@ func readForShow(name string, h releasename.Hints, show TitleRef, others []Title
 	name = spaceGluedNumber(name, []TitleRef{show})
 	name = dropFileNumber(name, h, show, others, order, eps)
 	r := showReading{plain: releasename.Parse(name, h)}
+	if ownNumber(r.plain, show) {
+		bare := h // "Agent 007 - The Mission" of the show Agent 007: no episode number
+		bare.Show = false
+		r.plain = releasename.Parse(name, bare)
+	}
 	r.plain.Original = file
 	if !show.hasSeasonNames() || r.plain.Kind.Value == releasename.KindDaily || MatchTitle(r.plain, others).Title != nil {
 		return r
@@ -297,4 +303,20 @@ func runningNumbers(nums []int, eps []EpisodeRef) []EpisodeRef {
 		out = append(out, eps[i])
 	}
 	return out
+}
+
+// ownNumber says whether the one running number read in p is the end of one of
+// the show's own names ("Agent 007 - The Mission", title "Agent", number 7),
+// and so no episode's.
+func ownNumber(p releasename.Result, show TitleRef) bool {
+	if p.Kind.Value != releasename.KindAbsolute || p.Show == nil || len(p.Show.Absolute) != 1 {
+		return false
+	}
+	title := releasename.CleanName(p.Title.Value)
+	for w := 1; w <= 4; w++ {
+		if nameMatch(&show, fmt.Sprintf("%s %0*d", title, w, p.Show.Absolute[0])) {
+			return true
+		}
+	}
+	return false
 }

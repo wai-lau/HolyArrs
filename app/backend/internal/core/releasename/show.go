@@ -410,8 +410,8 @@ func findNumbers(s string, anime, show, file bool) (showHit, int, int, bool) {
 		}
 		return h, m[0], m[1], true
 	}
-	// Before the running number, which would take "- 4 série" or "Show 001 - Name".
-	if h, from, end, ok := beforeRunningNumber(s, show); ok {
+	// Before the running number, which would take "- 4 série".
+	if h, from, end, ok := czechSeason(s); ok {
 		return h, from, end, true
 	}
 	// A running number only for an anime name or a show search, never a year.
@@ -515,20 +515,8 @@ func findNumbers(s string, anime, show, file bool) (showHit, int, int, bool) {
 		}
 		return h, m[0], m[1], true
 	}
-	if m := rePart.FindStringSubmatchIndex(s); m != nil {
-		v := s[m[2]:m[3]]
-		n, err := strconv.Atoi(v)
-		if err != nil {
-			n = roman[strings.ToUpper(v)]
-		}
-		// "Part 2 2024" is a movie with a year; a mini-series part has none.
-		// Outside a show search, "Part 2" before tags is part of a movie title.
-		rest := reSeparators.Split(strings.TrimSpace(s[m[1]:]), -1)
-		rest = slices.DeleteFunc(rest, func(t string) bool { return t == "" || t == "-" })
-		tagged := slices.ContainsFunc(rest, isTag)
-		if n > 0 && (len(rest) == 0 || !reYear.MatchString(rest[0])) && (show || !tagged) {
-			return showHit{kind: KindEpisode, n: ShowNumbers{Seasons: []int{1}, Episodes: []int{n}}}, m[0], m[1], true
-		}
+	if h, start, end, ok := partNumber(s, show); ok {
+		return h, start, end, true
 	}
 	return actNumber(s, anime && show)
 }

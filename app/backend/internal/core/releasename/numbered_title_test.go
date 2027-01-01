@@ -34,6 +34,7 @@ func TestNumberedTitle(t *testing.T) {
 		{"Copper Valley 012 - Season of Rain.mkv", 12, "Copper Valley"},
 		{"Mister Ed 012 - The Arrival, Part 1.avi", 12, "Mister Ed"},
 		{"The Jungle Book 012 - Name.avi", 12, "The Jungle Book"},
+		{"Agent 007 - The Mission.mkv", 7, "Agent"}, // the importer knows the show and its name
 	}
 	for _, c := range cases {
 		r := Parse(c.name, Hints{Show: true})
@@ -44,8 +45,8 @@ func TestNumberedTitle(t *testing.T) {
 		}
 	}
 	// A season or an episode named another way is read as before: a word
-	// before the number says it counts seasons, or the name after the dash
-	// starts with a season or an episode. Dots stand for spaces.
+	// before the number says it counts seasons, or the name holds a season or
+	// an episode. Dots stand for spaces.
 	keep := []struct{ name, wantKind string }{
 		{"Copper Valley Season 01 - The Beginning.mkv", KindSeasonPack},
 		{"Copper.Valley.Season.01.-.The.Beginning.1080p.WEB-X", KindSeasonPack},
@@ -66,6 +67,28 @@ func TestNumberedTitle(t *testing.T) {
 	for _, c := range keep {
 		if r := Parse(c.name, Hints{Show: true}); r.Kind.Value != c.wantKind {
 			t.Errorf("%s: kind %s show %+v, want %s", c.name, r.Kind.Value, r.Show, c.wantKind)
+		}
+	}
+	// A number written any other way wins, wherever it stands: the padded
+	// number is then part of the show's name ("Cyborg 009").
+	other := []struct {
+		name, kind string
+		n          int // the running number, episode or season read
+	}{
+		{"Cyborg 009 - Call of Justice - 05 [1080p]", KindAbsolute, 5},
+		{"[Grp] Cyborg 009 - Call of Justice 05 [1080p]", KindAbsolute, 5},
+		{"Cyborg 009 - Call of Justice E05", KindEpisode, 5},
+		{"Cyborg 009 - Call of Justice S02 1080p", KindSeasonPack, 2},
+		{"Copper Valley - 05 - Mission 01 - Name", KindAbsolute, 5},
+	}
+	for _, c := range other {
+		r := Parse(c.name, Hints{Show: true})
+		var got []int
+		if r.Show != nil {
+			got = map[string][]int{KindAbsolute: r.Show.Absolute, KindEpisode: r.Show.Episodes, KindSeasonPack: r.Show.Seasons}[c.kind]
+		}
+		if r.Kind.Value != c.kind || !slices.Equal(got, []int{c.n}) {
+			t.Errorf("%s: kind %s show %+v, want %s %d", c.name, r.Kind.Value, r.Show, c.kind, c.n)
 		}
 	}
 	// Not a running number: no zero before it (part of the name), a number
@@ -92,6 +115,10 @@ func TestNumberedTitle(t *testing.T) {
 		{"Copper Valley Chapter 01 - Arrival.mkv", "movie", 1},
 		{"Copper.Valley.Chapter.01.-.Arrival.mkv", "movie", 1},
 		{"Copper Valley Řada 01 - Name.mkv", "", 1},
+		{"Copper Valley PV 01 - Trailer.mkv", "movie", 1},
+		{"Copper Valley CM 01 - Name.mkv", "movie", 1},
+		{"Copper Valley Menu 01 - Name.mkv", "movie", 1},
+		{"Copper Valley 001 to 002 - Name.mkv", "movie", 2},
 	}
 	for _, c := range never {
 		r := Parse(c.name, Hints{Show: true})

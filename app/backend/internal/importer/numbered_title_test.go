@@ -1,6 +1,7 @@
 package importer
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/HolyArrs/holyarrs/app/backend/internal/mediafiles"
@@ -18,5 +19,31 @@ func TestPlanEpisodesNumberedTitle(t *testing.T) {
 	steps := PlanEpisodes([]Candidate{{Path: "/dl/x/Copper Valley 012 - The Arrival, Part 1.avi", Size: 1 << 30}}, tgt)
 	if len(steps) != 1 || steps[0].Method != "hardlink" || len(steps[0].TargetSlotIDs) != 1 || steps[0].TargetSlotIDs[0] != 12 {
 		t.Fatalf("steps %+v", steps)
+	}
+}
+
+// A show whose own name ends in a padded number: "Agent 007 - The Mission" names
+// no episode. A pack's files are left alone, and a single file takes its episode
+// from the grabbed release, as before.
+func TestPlanEpisodesShowNamedWithNumber(t *testing.T) {
+	tgt := ShowTarget{LibraryPath: "/lib", FolderName: "Agent 007", Order: mediafiles.OrderAired, Show: mediafiles.TitleRef{ID: 1, Name: "Agent 007"},
+		ReleaseName: "Agent.007.S01E03.1080p.WEB-DL-GRP",
+		Episodes: []Episode{
+			{Ref: mediafiles.EpisodeRef{ItemID: 3, Season: 1, Episode: 3, Absolute: 3, Name: "The Mission"}, SlotID: 3, Wanted: true},
+			{Ref: mediafiles.EpisodeRef{ItemID: 7, Season: 1, Episode: 7, Absolute: 7, Name: "The Return"}, SlotID: 7, Wanted: true},
+		}}
+	steps := PlanEpisodes([]Candidate{{Path: "/dl/x/Agent 007 - The Mission.mkv", Size: 1 << 30}}, tgt)
+	if len(steps) != 1 || steps[0].Method != "hardlink" || len(steps[0].TargetSlotIDs) != 1 || steps[0].TargetSlotIDs[0] != 3 {
+		t.Fatalf("one file: steps %+v, want a hardlink to S01E03", steps)
+	}
+	tgt.ReleaseName = "Agent.007.S01.1080p.WEB-DL-GRP"
+	steps = PlanEpisodes([]Candidate{
+		{Path: "/dl/x/Agent 007 - The Mission.mkv", Size: 1 << 30},
+		{Path: "/dl/x/Agent 007 - The Return.mkv", Size: 1 << 30},
+	}, tgt)
+	for _, s := range steps {
+		if slices.Contains(s.TargetSlotIDs, 7) {
+			t.Errorf("pack: %s went to episode 7: %+v", s.SourceFile, s)
+		}
 	}
 }
