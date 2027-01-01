@@ -1,7 +1,6 @@
 package mediafiles
 
 import (
-	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -305,18 +304,9 @@ func runningNumbers(nums []int, eps []EpisodeRef) []EpisodeRef {
 	return out
 }
 
-// ownNumber says whether the one running number read in p is the end of one of
-// the show's own names ("Agent 007 - The Mission", title "Agent", number 7),
-// and so no episode's.
+// ownNumber says whether the running number right after the title, as
+// written, ends one of the show's own names ("Agent 007 - The Mission", title
+// "Agent", number 007), and so is no episode's. "Show - 02" is not read so.
 func ownNumber(p releasename.Result, show TitleRef) bool {
-	if p.Kind.Value != releasename.KindAbsolute || p.Show == nil || len(p.Show.Absolute) != 1 {
-		return false
-	}
-	title := releasename.CleanName(p.Title.Value)
-	for w := 1; w <= 4; w++ {
-		if nameMatch(&show, fmt.Sprintf("%s %0*d", title, w, p.Show.Absolute[0])) {
-			return true
-		}
-	}
-	return false
+	return p.Show != nil && p.Show.Numbered != "" && nameMatch(&show, releasename.CleanName(p.Title.Value)+" "+p.Show.Numbered)
 }

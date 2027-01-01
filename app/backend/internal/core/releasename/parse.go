@@ -268,6 +268,9 @@ type ShowNumbers struct {
 	// ("Show Español DUB 01-161"), so where the show's name ends is a guess
 	// until every Library name has been tried.
 	AfterWords bool `json:"-"`
+	// Numbered is the running number as written ("007") when it stands right
+	// after the title, as in "Show 007 - Name": it may end the show's own name.
+	Numbered string `json:"-"`
 }
 
 // IsShow says whether the name is a show Release (any kind but movie).

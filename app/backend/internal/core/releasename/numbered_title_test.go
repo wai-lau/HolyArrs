@@ -92,8 +92,9 @@ func TestNumberedTitle(t *testing.T) {
 		}
 	}
 	// Not a running number: no zero before it (part of the name), a number
-	// after the dash (a range), a word before it that says what it counts, or
-	// two numbers joined. The kind, where given, stays as it was.
+	// after the dash (a range), a word before it that says what it counts, a
+	// bare number before it (a season), or two numbers joined. The kind, where
+	// given, stays as it was.
 	never := []struct {
 		name, kind string
 		n          int
@@ -119,6 +120,8 @@ func TestNumberedTitle(t *testing.T) {
 		{"Copper Valley CM 01 - Name.mkv", "movie", 1},
 		{"Copper Valley Menu 01 - Name.mkv", "movie", 1},
 		{"Copper Valley 001 to 002 - Name.mkv", "movie", 2},
+		{"Copper Valley 2.05 - The Arrival.mkv", "", 5},
+		{"Copper Valley 2 05 - The Arrival.mkv", "", 5},
 	}
 	for _, c := range never {
 		r := Parse(c.name, Hints{Show: true})

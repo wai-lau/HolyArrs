@@ -47,3 +47,20 @@ func TestPlanEpisodesShowNamedWithNumber(t *testing.T) {
 		}
 	}
 }
+
+// "Show 2.05 - Name" gives season 2 and episode 5, not running number 5, so a
+// single file still takes its episode from the grabbed release.
+func TestPlanEpisodesSeasonBeforeNumber(t *testing.T) {
+	tgt := ShowTarget{LibraryPath: "/lib", FolderName: "Copper Valley", Order: mediafiles.OrderAired, Show: mediafiles.TitleRef{ID: 1, Name: "Copper Valley"},
+		ReleaseName: "Copper.Valley.S02E05.1080p.WEB-DL-GRP",
+		Episodes: []Episode{
+			{Ref: mediafiles.EpisodeRef{ItemID: 5, Season: 1, Episode: 5, Absolute: 5, Name: "The Start"}, SlotID: 5, Wanted: true},
+			{Ref: mediafiles.EpisodeRef{ItemID: 25, Season: 2, Episode: 5, Absolute: 15, Name: "The Arrival"}, SlotID: 25, Wanted: true},
+		}}
+	for _, name := range []string{"Copper Valley 2.05 - The Arrival.mkv", "Copper Valley 2 05 - The Arrival.mkv"} {
+		steps := PlanEpisodes([]Candidate{{Path: "/dl/x/" + name, Size: 1 << 30}}, tgt)
+		if len(steps) != 1 || steps[0].Method != "hardlink" || !slices.Equal(steps[0].TargetSlotIDs, []int64{25}) {
+			t.Errorf("%s: steps %+v, want a hardlink to S02E05", name, steps)
+		}
+	}
+}

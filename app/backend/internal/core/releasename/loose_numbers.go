@@ -27,6 +27,9 @@ var (
 	// reJoinedBefore is a number joined to the one that follows: "001 - 002 -
 	// Name", "01 & 02 - Name" and "01, 02 - Name" hold both.
 	reJoinedBefore = regexp.MustCompile(`(?i)\d(?:\s*[-–—~～&+,]|\s+(?:and|to))$`)
+	// reBareNumberBefore is a bare number right before: "Show 2.05 - Name" and
+	// "Show 2 05 - Name" are season 2, episode 5. A year in brackets is not.
+	reBareNumberBefore = regexp.MustCompile(`(?:^|\s)\d{1,2}$`)
 	// reCountsBefore is a word before the number that says it counts something
 	// else, past those of reNotRange: "Saison 01 - ", "NCOP 01 - ", "Arc 01 - ".
 	// OP and ED count only in capitals, so "Mister Ed 012 - Name" is an
@@ -71,24 +74,25 @@ func actNumber(s string, ok bool) (showHit, int, int, bool) {
 // as "Show - 001 - Name" is read: its tags after the name are kept and "v2" is
 // the second version. partNumber reads it last, so a season, an episode or a
 // running number written any other way wins. A word such as "Saison" or
-// "Chapter" before the number, or a second number joined to it, makes it count
-// something else. A show whose name itself ends in such a number ("Agent 007 -
-// Name") is read here as episode 7 of "Agent"; ParseForShow in mediafiles,
-// which knows the show, reads the number as part of the name.
+// "Chapter" before the number, a bare number before it, or a second number
+// joined to it, makes it count something else. A show whose name itself ends
+// in such a number ("Agent 007 - Name") is read here as episode 7 of "Agent";
+// ParseForShow and ParseForLibrary in mediafiles, which know the shows, read
+// the number as part of the name.
 func numberedTitle(s string) (showHit, int, int, bool) {
 	m := reNumberedTitle.FindStringSubmatchIndex(s)
 	if m == nil {
 		return showHit{}, 0, 0, false
 	}
 	before := strings.TrimSpace(strings.NewReplacer(".", " ", "_", " ").Replace(s[:m[2]]))
-	if reNotRange.MatchString(before) || reCountsBefore.MatchString(before) || reJoinedBefore.MatchString(before) {
+	if reNotRange.MatchString(before) || reCountsBefore.MatchString(before) || reJoinedBefore.MatchString(before) || reBareNumberBefore.MatchString(before) {
 		return showHit{}, 0, 0, false
 	}
 	n := atoi(s[m[2]:m[3]])
 	if n == 0 {
 		return showHit{}, 0, 0, false
 	}
-	h := showHit{kind: KindAbsolute, n: ShowNumbers{Absolute: []int{n}}}
+	h := showHit{kind: KindAbsolute, n: ShowNumbers{Absolute: []int{n}, Numbered: s[m[2]:m[3]]}}
 	end := m[3]
 	if m[4] >= 0 {
 		h.fix, end = atoi(s[m[4]:m[5]])-1, m[5]
