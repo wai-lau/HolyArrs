@@ -57,21 +57,33 @@ func goalOf(g *domain.SourceSeedGoal, pack bool) *domain.SeedGoal {
 
 // releaseKind reads the stored name parse; a Release without one is parsed again.
 func releaseKind(rel domain.Release) string {
-	kind := ""
-	if k, ok := rel.Parsed["kind"].(map[string]any); ok {
-		kind, _ = k["value"].(string)
-	} else {
-		kind = releasename.Parse(rel.Name, releasename.Hints{}).Kind.Value
-	}
+	kind, _ := releaseParse(rel)
 	return kind
 }
 
+// releaseParse gives the kind of a Release's name and whether it is a run of
+// every episode of a show ("All Episodes 1-39"), from the stored name parse.
+// A Release without one is parsed again.
+func releaseParse(rel domain.Release) (kind string, wholeRun bool) {
+	if k, ok := rel.Parsed["kind"].(map[string]any); ok {
+		kind, _ = k["value"].(string)
+		sh, _ := rel.Parsed["show"].(map[string]any)
+		wholeRun, _ = sh["whole_run"].(bool)
+		return kind, wholeRun
+	}
+	p := releasename.Parse(rel.Name, releasename.Hints{})
+	return p.Kind.Value, p.Show != nil && p.Show.WholeRun
+}
+
+// releaseIsPack says a Release holds whole seasons, a run of every episode
+// of a show or a discography: it takes the Source's pack seed goal.
 func releaseIsPack(rel domain.Release) bool {
-	switch releaseKind(rel) {
+	kind, wholeRun := releaseParse(rel)
+	switch kind {
 	case releasename.KindSeasonPack, releasename.KindMultiSeason, releasename.KindComplete, releasename.KindDiscography:
 		return true
 	}
-	return false
+	return wholeRun
 }
 
 // seedGoalSetter sets a torrent's own seeding goal (Transmission, built in or

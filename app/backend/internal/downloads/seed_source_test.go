@@ -89,6 +89,21 @@ func TestReleaseIsPack(t *testing.T) {
 	if !releaseIsPack(stored) {
 		t.Error("stored discography kind must count as a pack")
 	}
+	// A run of every episode is a pack, read from the stored parse or from
+	// the name; a stored range of some episodes is not.
+	run := domain.Release{Name: "x", Parsed: map[string]any{"kind": map[string]any{"value": "absolute"},
+		"show": map[string]any{"absolute": []any{1.0, 2.0}, "whole_run": true}}}
+	if !releaseIsPack(run) {
+		t.Error("a stored whole run must count as a pack")
+	}
+	some := domain.Release{Name: "Copper.Valley.All.Episodes.1-39.1080p.WEB-DL-GRP",
+		Parsed: map[string]any{"kind": map[string]any{"value": "absolute"}, "show": map[string]any{"absolute": []any{1.0, 2.0}}}}
+	if releaseIsPack(some) {
+		t.Error("the stored parse decides, not the name read again")
+	}
+	if !releaseIsPack(domain.Release{Name: "Copper.Valley.All.Episodes.1-39.1080p.WEB-DL-GRP"}) {
+		t.Error("a whole run with no stored parse must count as a pack")
+	}
 }
 
 func TestQbitLimitMet(t *testing.T) {

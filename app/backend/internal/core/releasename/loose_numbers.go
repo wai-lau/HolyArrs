@@ -136,17 +136,29 @@ func wholeRun(s string) (showHit, int, int, bool) {
 	return showHit{}, 0, 0, false
 }
 
-// inWholeRun says the number at i in s is part of a run of every episode
-// ("All Episodes 1 - 39"), which is read last: it is no running number alone.
+// inWholeRun says the number at i in s is part of what looks like a run of
+// every episode ("All Episodes 1 - 39"), with any second run after it ("and
+// 14 - 26"). wholeRun reads it last, or leaves it unread when it refuses it
+// ("Series 2 All Episodes 1 - 12"): it is no running number alone.
 func inWholeRun(s string, i int) bool {
-	_, start, end, ok := wholeRun(s)
-	return ok && start <= i && i < end
+	for _, re := range []*regexp.Regexp{reWholeRun, reWholeRunFirst} {
+		m := re.FindStringSubmatchIndex(s)
+		if m == nil || isYearNum(s[m[2]:m[3]]) || isYearNum(s[m[4]:m[5]]) {
+			continue
+		}
+		end := m[1]
+		if more := reMoreRuns.FindStringIndex(s[end:]); more != nil {
+			end += more[1]
+		}
+		return m[0] <= i && i < end
+	}
+	return false
 }
 
 // bareRange reads the running numbers of a batch that writes them without
 // brackets, and where they start and end in s. It returns nil for years, a
-// range that runs backwards and one that follows a season, an episode or
-// another count.
+// range that runs backwards, one that follows a season, an episode or
+// another count, and a run of every episode.
 func bareRange(s string) (numbers []int, start, end int) {
 	m := reAnimeRange.FindStringSubmatchIndex(s)
 	if m == nil || isYearNum(s[m[2]:m[3]]) {
@@ -155,7 +167,7 @@ func bareRange(s string) (numbers []int, start, end int) {
 	before := strings.TrimSpace(s[:m[0]])
 	a, b := atoi(s[m[2]:m[3]]), atoi(s[m[4]:m[5]])
 	if b <= a || reSeasonBefore.MatchString(before) || reNotRange.MatchString(before) ||
-		reEpisodes.MatchString(before) || reSeasonRange.MatchString(before) {
+		reEpisodes.MatchString(before) || reSeasonRange.MatchString(before) || inWholeRun(s, m[2]) {
 		return nil, 0, 0
 	}
 	return span(a, b), m[0], m[5]

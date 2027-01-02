@@ -427,7 +427,7 @@ func findNumbers(s string, anime, show, file bool) (showHit, int, int, bool) {
 				return showHit{kind: KindAbsolute, n: ShowNumbers{Absolute: sp}}, m[0], m[1], true
 			}
 		}
-		if m := reAnimeParen.FindStringSubmatchIndex(s); m != nil && !isYearNum(s[m[2]:m[3]]) && !isYearNum(s[m[4]:m[5]]) && !reSeasonBefore.MatchString(s[:m[0]]) {
+		if m := reAnimeParen.FindStringSubmatchIndex(s); m != nil && !isYearNum(s[m[2]:m[3]]) && !isYearNum(s[m[4]:m[5]]) && !reSeasonBefore.MatchString(s[:m[0]]) && !inWholeRun(s, m[2]) {
 			if a, b := atoi(s[m[2]:m[3]]), atoi(s[m[4]:m[5]]); b > a {
 				if sp := span(a, b); sp != nil {
 					return showHit{kind: KindAbsolute, n: ShowNumbers{Absolute: sp}}, m[0], m[1], true

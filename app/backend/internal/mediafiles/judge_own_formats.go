@@ -233,7 +233,7 @@ func releaseType(p releasename.Result) string {
 	switch {
 	case p.Show == nil || len(p.Show.Seasons) == 0 && len(p.Show.Episodes) == 0 && len(p.Show.Absolute) == 0 && p.Show.AirDate == "":
 		return ""
-	case len(p.Show.Episodes) == 0 && len(p.Show.Absolute) == 0 && p.Show.AirDate == "":
+	case len(p.Show.Episodes) == 0 && len(p.Show.Absolute) == 0 && p.Show.AirDate == "", p.Show.WholeRun:
 		return "season_pack"
 	case len(p.Show.Episodes) > 1 || len(p.Show.Absolute) > 1:
 		return "multi"

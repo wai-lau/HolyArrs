@@ -54,6 +54,8 @@ func TestImportedTestKinds(t *testing.T) {
 		{6, "Show.S01.1080p.WEB-DL-X", "", nil, true},
 		{6, "Show.S01E01.1080p.WEB-DL-X", "", nil, false},
 		{7, "Show.S01E01E02.1080p.WEB-DL-X", "", nil, true},
+		{6, "Show.All.Episodes.1-39.1080p.WEB-DL-X", "", nil, true}, // a run of every episode is a pack
+		{7, "Show.All.Episodes.1-39.1080p.WEB-DL-X", "", nil, false},
 		{8, "Show.S01E01.1080p.WEB-DL-X", "", nil, true},
 		{8, "Film.2020.1080p.WEB-DL-X", "", nil, false}, // a movie has no release type
 		{9, "Film.2020.Directors.Cut.1080p.BluRay-X", "", nil, true},
