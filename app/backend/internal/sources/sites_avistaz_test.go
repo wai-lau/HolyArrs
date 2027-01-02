@@ -2,6 +2,7 @@ package sources
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -204,10 +205,37 @@ func TestAvistazTokenNeverTaken(t *testing.T) {
 	}
 }
 
+// These sites never sign in without the PID, so no save leaves it out. One
+// saved without it before says so when it searches, and can still be renamed.
 func TestAvistazNeedsPID(t *testing.T) {
 	g, s := avistazRig(t)
-	g.src.ID = addAvistaz(g, s.URL, "")
-	if err := g.search(); !loginRefused(err) || !strings.Contains(err.Error(), "TokenSite needs your PID") || s.signIns != 0 {
+	send := func(method, path, body string, want int) {
+		t.Helper()
+		if ans := string(do(t, method, g.url+"/api/v1/sources"+path, body, want)); want == 400 && !strings.Contains(ans, "TokenSite needs your PID") {
+			t.Fatalf("%s %s: %s", method, body, ans)
+		}
+	}
+	one := fmt.Sprintf("/%d", g.src.ID)
+	send("POST", "", fmt.Sprintf(`{"name":"No PID","format":"site","site":"tokensite","url":%q,"site_user":%q,"api_key":"made up","allow_local_network":true}`, s.URL, madeUpUser), 400)
+	send("POST", "", fmt.Sprintf(`{"name":"No PID","format":"site","site":"tokensite","url":%q,"site_user":%q,"api_key":"made up","site_secret":"  ","allow_local_network":true}`, s.URL, madeUpUser), 400)
+	send("PUT", one, `{"name":"Made up","clear_site_secret":true}`, 400)
+	send("PUT", one, `{"name":"Made up","site_secret":"  "}`, 200) // only spaces keep the saved one
+	send("PUT", one, `{"name":"Made up","url":"https://other.tokensite.test","api_key":"made up"}`, 400)
+	if err := g.search(); err != nil || s.signIns != 1 {
+		t.Fatalf("a refused save changed it: %v, %d sign-ins", err, s.signIns)
+	}
+	send("PUT", one, `{"name":"Made up","clear_site_secret":true,"clear_key":true}`, 200)
+	send("PUT", one, fmt.Sprintf(`{"name":"Made up","api_key":%q}`, madeUpPass), 400)
+	send("PUT", one, fmt.Sprintf(`{"name":"Made up","api_key":%q,"site_secret":%q}`, madeUpPass, madeUpPin), 200)
+
+	if err := g.st.Write(context.Background(), func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE sources SET site_secret_ref = NULL, session_secret_ref = NULL WHERE id = ?", g.src.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	send("PUT", one, `{"name":"Renamed"}`, 200)
+	if err := g.search(); !loginRefused(err) || !strings.Contains(err.Error(), "TokenSite needs your PID") || s.signIns != 1 {
 		t.Fatalf("%v, %d sign-ins", err, s.signIns)
 	}
 }

@@ -47,6 +47,7 @@ type passwordSite struct {
 	forget   bool   // a session is never kept
 	odd      int    // the form is answered with this status
 	needCode string // the two-step code the account has
+	pin      string // the second secret the account has
 	posts    int
 	opens    int
 	session  int
@@ -95,7 +96,7 @@ func (s *passwordSite) serve(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(s.odd)
 			return
 		}
-		ok := !s.refuse && visit != nil && f["token"] == "t&1" && f["go"] == "Sign in" && f["keeplogged"] == "1" && f["username"] == madeUpUser && f["password"] == madeUpPass && f["pin"] == madeUpPin &&
+		ok := !s.refuse && visit != nil && f["token"] == "t&1" && f["go"] == "Sign in" && f["keeplogged"] == "1" && f["username"] == madeUpUser && f["password"] == madeUpPass && f["pin"] == s.pin &&
 			(!s.picture || f["answer"] == "seven") && f["twofa"] == s.needCode
 		if !ok {
 			fmt.Fprintf(w, `<html><p class="warning">No: %s / %s / %s</p><form><input type="password" name="password"></form></html>`, f["username"], f["password"], f["pin"])
@@ -208,7 +209,7 @@ func signInRig(t *testing.T, noCode bool) *passwordRig {
 		t.Fatal(err)
 	}
 	t.Cleanup(cards.UseForTest(map[string]*cards.Card{card.ID: card}))
-	s := &passwordSite{action: "/do"}
+	s := &passwordSite{action: "/do", pin: madeUpPin}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
 	t.Cleanup(s.Close)
 	st, err := database.Open(t.TempDir(), database.Options{})
@@ -459,6 +460,55 @@ func TestPasswordSaveAndRemove(t *testing.T) {
 	do(t, "DELETE", fmt.Sprintf("%s/api/v1/sources/%d", g.url, g.src.ID), "", 204)
 	if g.secretRows() != 0 {
 		t.Fatalf("%d secrets left", g.secretRows())
+	}
+}
+
+// A second secret the site no longer asks can be taken away: the next search
+// signs in anew without it. Left alone, it stays.
+func TestPasswordSecondSecretTakenAway(t *testing.T) {
+	g := signInRig(t, true)
+	put := func(body string) (view SourceView) {
+		ans := do(t, "PUT", fmt.Sprintf("%s/api/v1/sources/%d", g.url, g.src.ID), body, 200)
+		g.clean(string(ans))
+		_ = json.Unmarshal(ans, &view)
+		return view
+	}
+	if err := g.search(); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{`{"name":"Made up"}`, `{"name":"Made up","site_secret":""}`, `{"name":"Made up","site_secret":"   "}`, `{"name":"Made up","clear_site_secret":false}`} {
+		if view := put(body); view.SiteSecret != secrets.Masked || g.secretRows() != 3 {
+			t.Fatalf("%s took the second secret away: %+v", body, view)
+		}
+	}
+	g.site.set(func() { g.site.pin = "" })
+	if view := put(`{"name":"Made up","clear_site_secret":true}`); view.SiteSecret != "" || view.APIKey != secrets.Masked || g.secretRows() != 1 {
+		t.Fatalf("view %+v, %d secrets", view, g.secretRows())
+	}
+	if err := g.search(); err != nil || g.site.posts != 2 || g.site.last["pin"] != "" {
+		t.Fatalf("after: %v, %d sign-ins, sent %q", err, g.site.posts, g.site.last["pin"])
+	}
+	// With none left there is nothing to take away, so the session stays.
+	put(`{"name":"Made up","clear_site_secret":true}`)
+	if err := g.search(); err != nil || g.site.posts != 2 {
+		t.Fatalf("cleared twice: %v, %d sign-ins", err, g.site.posts)
+	}
+	// A new one sent along wins, without the spaces a paste brings.
+	g.site.set(func() { g.site.pin = madeUpPin })
+	if view := put(fmt.Sprintf(`{"name":"Made up","clear_site_secret":true,"site_secret":%q}`, " "+madeUpPin+" ")); view.SiteSecret != secrets.Masked {
+		t.Fatalf("view %+v", view)
+	}
+	if err := g.search(); err != nil || g.site.posts != 3 {
+		t.Fatalf("a new one: %v, %d sign-ins", err, g.site.posts)
+	}
+	// A new address starts over: a second secret left alone is not carried there.
+	if view := put(fmt.Sprintf(`{"name":"Made up","url":"https://moved.pw.test","api_key":%q}`, madeUpPass)); view.SiteSecret != "" || view.APIKey != secrets.Masked {
+		t.Fatalf("moved: %+v", view)
+	}
+	// The same host in capitals is not another one.
+	put(fmt.Sprintf(`{"name":"Made up","site_secret":%q}`, madeUpPin))
+	if view := put(fmt.Sprintf(`{"name":"Made up","url":"https://MOVED.pw.test","api_key":%q}`, madeUpPass)); view.SiteSecret != secrets.Masked {
+		t.Fatalf("capitals: %+v", view)
 	}
 }
 

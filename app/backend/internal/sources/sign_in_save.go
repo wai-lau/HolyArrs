@@ -25,12 +25,12 @@ var (
 // ErrNotKey refuses a whole line where a site wants the bare key.
 var ErrNotKey = errors.New("paste only the key itself, not a whole link or cookie")
 
-// takesOther is ErrSiteLogin with the site to choose instead.
-type takesOther string
+// siteLoginError is ErrSiteLogin in words that say what to do.
+type siteLoginError string
 
-func (e takesOther) Error() string { return string(e) }
+func (e siteLoginError) Error() string { return string(e) }
 
-func (takesOther) Is(target error) bool { return target == ErrSiteLogin }
+func (siteLoginError) Is(target error) bool { return target == ErrSiteLogin }
 
 // cleanSiteUser checks who the person is on the site: a number, or on a site
 // with a password sign-in the user name.
@@ -80,7 +80,7 @@ func fillSite(in Input, src *domain.Source, site Site, isNew bool) error {
 		case "cookie":
 			if site.SignIn != "password" || site.Uses == siteAvistaz {
 				if by := cookieTwin(site.ID); by != nil {
-					return takesOther(site.Name + " takes no browser cookie: choose the site " + by.Name + " (" + by.ID + ") for that")
+					return siteLoginError(site.Name + " takes no browser cookie: choose the site " + by.Name + " (" + by.ID + ") for that")
 				}
 				return ErrSiteLogin
 			}
@@ -151,6 +151,22 @@ func siteSecret(in Input, src domain.Source) string {
 	return in.SiteSecret
 }
 
+// clearsSiteSecret says whether a save takes the saved second secret away.
+func clearsSiteSecret(in Input, old domain.Source) bool {
+	return in.ClearSiteSecret && old.SiteSecretRef != nil
+}
+
+// putSiteSecret saves the second secret. A site that always asks for one
+// takes no password without it, and a save never takes it from such a site.
+func putSiteSecret(tx *sql.Tx, v *secrets.Vault, in Input, old domain.Source, src *domain.Source, key string, by domain.Actor) error {
+	second := siteSecret(in, *src)
+	if card := siteCard(src.Extra[extraSiteKind]); second == "" && src.SiteSecretRef == nil && passwordLogin(*src) && card.Uses == siteAvistaz &&
+		(key != "" || src.SecretRef != nil && old.SiteSecretRef != nil) {
+		return siteLoginError(card.Name + " needs your " + avistazPID) // the search's words, so it is translated
+	}
+	return putSecret(tx, v, &src.SiteSecretRef, "source_site_secret", second, by)
+}
+
 // secretWay is what a Source's saved secret is: a key, a password or a
 // browser cookie; "" when its site has no card to tell.
 func secretWay(src domain.Source) string {
@@ -188,7 +204,7 @@ func saveSignInTx(ctx context.Context, tx *sql.Tx, v *secrets.Vault, in Input, o
 		if err := forgetSessionTx(ctx, tx, src.ID); err != nil {
 			return err
 		}
-		if !passwordLogin(*src) || hostOf(src.URL) != hostOf(old.URL) || in.ClearKey {
+		if !passwordLogin(*src) || hostOf(src.URL) != hostOf(old.URL) || in.ClearKey || clearsSiteSecret(in, old) {
 			if err := dropSecret(tx, &src.SiteSecretRef); err != nil {
 				return err
 			}
@@ -196,12 +212,12 @@ func saveSignInTx(ctx context.Context, tx *sql.Tx, v *secrets.Vault, in Input, o
 	} else if err := readSignInMarksTx(ctx, tx, src); err != nil {
 		return err
 	}
-	return putSecret(tx, v, &src.SiteSecretRef, "source_site_secret", siteSecret(in, *src), by)
+	return putSiteSecret(tx, v, in, old, src, key, by)
 }
 
 // signInChanged says whether a save makes the saved session useless.
 func signInChanged(in Input, old, now domain.Source, key string) bool {
-	return key != "" || in.ClearKey || in.SiteSecret != "" || hostOf(old.URL) != hostOf(now.URL) ||
+	return key != "" || in.ClearKey || in.SiteSecret != "" || clearsSiteSecret(in, old) || hostOf(old.URL) != hostOf(now.URL) ||
 		old.Extra[extraSiteUser] != now.Extra[extraSiteUser] || old.Extra[extraSiteLogin] != now.Extra[extraSiteLogin]
 }
 

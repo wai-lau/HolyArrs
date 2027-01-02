@@ -79,9 +79,9 @@ type Input struct {
 	// default) or "cookie" (a browser cookie, kept as the key).
 	SiteLogin *string `json:"site_login,omitempty"`
 	// SiteAgent is the browser user agent sent with that cookie; optional.
-	SiteAgent *string `json:"site_agent,omitempty"`
-	// SiteSecret is the second secret a site asks beside the password; empty keeps it.
-	SiteSecret      string               `json:"site_secret,omitempty"`
+	SiteAgent       *string              `json:"site_agent,omitempty"`
+	SiteSecret      string               `json:"site_secret,omitempty"`       // the second secret a site asks beside the password; empty keeps it
+	ClearSiteSecret bool                 `json:"clear_site_secret,omitempty"` // takes the saved one away
 	Protocol        string               `json:"protocol"`
 	URL             string               `json:"url"`
 	APIKey          string               `json:"api_key"`
@@ -137,7 +137,7 @@ func Add(ctx context.Context, s *database.Store, v *secrets.Vault, in Input, by 
 		if err := putSecret(tx, v, &src.PathSecretRef, "source_path_key", strings.Join(path, "/"), by); err != nil {
 			return err
 		}
-		if err := putSecret(tx, v, &src.SiteSecretRef, "source_site_secret", siteSecret(in, src), by); err != nil {
+		if err := putSiteSecret(tx, v, in, domain.Source{}, &src, key, by); err != nil {
 			return err
 		}
 		if err := putSecret(tx, v, &src.ProxySecretRef, "source_proxy_password", pass, by); err != nil {
@@ -514,7 +514,7 @@ func hostOf(raw string) string {
 	if err != nil {
 		return raw
 	}
-	return u.Scheme + "://" + u.Host
+	return u.Scheme + "://" + strings.ToLower(u.Host)
 }
 
 // fill validates in and copies it onto src.

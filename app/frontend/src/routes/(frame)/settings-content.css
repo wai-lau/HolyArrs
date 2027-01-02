@@ -262,6 +262,9 @@
 .settings-shell.settings-shell .settings-content.settings-content.settings-content section.ui-settings .ui-group:not(:first-child) { margin-top: 16px; padding-top: 16px !important; border-top: 1px solid var(--line) !important; }
 .settings-shell.settings-shell .settings-content.settings-content.settings-content section.ui-settings h3:not(.ask *) { color: var(--text); }
 .settings-shell.settings-shell .settings-content.settings-content.settings-content section.ui-settings :is(.ui-group > .ui-group-label, fieldset > legend) { float: none; display: block; width: 100%; box-sizing: border-box; margin: 0 0 2px; padding: 0; border: 0 !important; font: 600 15px/1.3 var(--font-ui); color: var(--text); }
+/* A group's name belongs to its own rows. A legend sits on its box's top edge, above the padding; floated, it sits below it. */
+.settings-shell.settings-shell .settings-content.settings-content.settings-content section.ui-settings .ui-group > legend.ui-group-label { float: left; }
+.settings-shell.settings-shell .settings-content.settings-content.settings-content section.ui-settings .ui-group > legend.ui-group-label + * { clear: both; }
 .settings-shell.settings-shell .settings-content.settings-content.settings-content section.ui-settings fieldset:not(.ui-group):not(:first-child) { margin-top: 20px; }
 /* Advanced: a quiet fold under a hairline, its rows continuing on the same edge. */
 .settings-shell.settings-shell .settings-content.settings-content.settings-content section.ui-settings > .advanced { margin: 16px 0 0; padding: 8px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; }

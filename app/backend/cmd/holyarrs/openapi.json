@@ -6263,6 +6263,10 @@
           "clear_key": {
             "type": "boolean"
           },
+          "clear_site_secret": {
+            "description": "Takes the saved site_secret away. Refused for a site that can't sign in without one.",
+            "type": "boolean"
+          },
           "format": {
             "enum": [
               "torznab",
@@ -6397,7 +6401,7 @@
             "type": "string"
           },
           "site_secret": {
-            "description": "The second secret some sites ask beside the password. Empty keeps the saved one.",
+            "description": "The second secret some sites ask beside the password. Empty keeps the saved one; clear_site_secret takes it away.",
             "type": "string"
           },
           "site_user": {

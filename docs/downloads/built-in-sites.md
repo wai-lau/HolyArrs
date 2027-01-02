@@ -37,7 +37,7 @@ The table shows the sites at the time of writing. **Add an Indexer** and **Add-o
 | IPTorrents | Movies, shows, music | Your own user ID and passkey | Yes |
 | IPTorrents (cookie) | Movies, shows, music | Your browser cookie | Yes |
 | TorrentDay | Movies, shows, music | Your browser cookie | Yes |
-| TorrentLeech | Movies, shows, music | Your browser cookie | Yes |
+| TorrentLeech | Movies, shows, music | Your user name and password, or your browser cookie | Yes |
 | ImmortalSeed (experimental) | Movies, shows, music | Your browser cookie | Yes |
 | HD-Space (experimental) | Movies, shows, music | Your browser cookie, and your **Browser user agent** if the site showed a bot check | Yes |
 | SportsCult (experimental) | Sports events and documentaries | Your browser cookie | Yes |
@@ -90,11 +90,13 @@ HolyArrs keeps the session the site gives, also after a restart, and signs in ag
 
 You can always choose **Browser cookie** under **Sign in with** instead. Do that when the site shows a check that only works in a browser.
 
+When the site no longer asks the extra secret, for example after you turn two-step login off there, press **Change** on the Indexer, empty that field and save. HolyArrs removes the saved one and signs in without it. A field you leave alone keeps what was saved, unless you change the address: then type it again.
+
 HolyArrs keeps the password encrypted, never shows it again, and sends it only to the site's own address. That address must start with `https://`, unless you turn on **Reach the local network** for the Indexer.
 
 ## AvistaZ sites
 
-AvistaZ and the sites built like it (CinemaZ and PrivateHD) can be added by name once the list has them. Give your **User name**, your **Password** and your **PID**, which is on your profile page on the site. A browser cookie doesn't work for these sites.
+AvistaZ and the sites built like it (CinemaZ and PrivateHD) can be added by name once the list has them. Give your **User name**, your **Password** and your **PID**, which is on your profile page on the site. A browser cookie doesn't work for these sites. They always need the PID, so HolyArrs doesn't save your password without it.
 
 Nobody with an account has tried these sites yet, so they say **Experimental**. HolyArrs trades the three for a token and searches with that. It signs in again by itself when the token ends. If the site refuses, HolyArrs shows the reason the site gave and doesn't try again until you press **Test**. A new account is often refused: these sites let only members of a certain rank search this way.
 
@@ -119,7 +121,7 @@ The owner also finds every built-in site under **Add-ons** > **Indexers**, with 
 
    You should see the name, **Address** and limits filled in for you.
 
-5. For IPTorrents, fill in **User ID** and **Passkey**. For IPTorrents (cookie), TorrentDay, TorrentLeech, ImmortalSeed and HD-Space, paste your **Cookie**. For UNIT3D, type the tracker's **Address** and your **API token**. See below.
+5. For IPTorrents, fill in **User ID** and **Passkey**. For IPTorrents (cookie), TorrentDay, ImmortalSeed and HD-Space, paste your **Cookie**. For TorrentLeech, fill in **User name** and **Password**, and the **Alt 2FA Token** only if you use two-step login there. It is the site’s own token, not the code from your phone. For UNIT3D, type the tracker's **Address** and your **API token**. See below.
 6. Press **Save**. HolyArrs tests it right away.
 
    You should see **Working** under it.
@@ -168,13 +170,13 @@ After saving, you cannot change the site of an Indexer. To switch, add a new one
 
 **IPTorrents** is a private site. It searches with your own account, through the site's own RSS. A search gives the 100 newest matches, with their seeders. **IPTorrents (cookie)** reads the site's own list with your browser cookie instead.
 
-**TorrentDay** and **TorrentLeech** are private sites. Each searches with your own account, through the site's own list, and hands out files only to your signed-in browser, so HolyArrs fetches each file with your cookie and sends the file to your Downloader. TorrentLeech shows upload times in your account's time zone, so set the account to UTC for right ages.
+**TorrentDay** and **TorrentLeech** are private sites. Each searches with your own account, through the site's own list, and hands out files only when you are signed in, so HolyArrs fetches each file itself and sends it to your Downloader. TorrentDay needs your browser cookie. TorrentLeech takes your user name and password (see [Sites with a user name and password](#sites-with-a-user-name-and-password)). TorrentLeech shows upload times in your account's time zone, so set the account to UTC for right ages.
 
 **ImmortalSeed** and **HD-Space** are private sites that work the same way, and are experimental. ImmortalSeed gives no upload times, so its releases show no age. HD-Space shows them in the time zone of your profile there, so set that to GMT for right ages.
 
-## IPTorrents (cookie), TorrentDay, TorrentLeech, ImmortalSeed and HD-Space: browser cookie
+## IPTorrents (cookie), TorrentDay, ImmortalSeed and HD-Space: browser cookie
 
-HolyArrs never signs in for you. Sign in to the site in your browser, copy the whole Cookie line from a request to the site, and paste it into **Cookie**. HolyArrs keeps it encrypted and never puts it in a link.
+For these sites HolyArrs never signs in for you. Sign in to the site in your browser, copy the whole Cookie line from a request to the site, and paste it into **Cookie**. HolyArrs keeps it encrypted and never puts it in a link.
 
 If your browser passed a bot check to get there, also paste its **Browser user agent**.
 

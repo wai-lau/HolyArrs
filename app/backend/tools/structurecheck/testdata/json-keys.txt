@@ -460,6 +460,7 @@ clear_app_token
 clear_finished
 clear_key
 clear_secret
+clear_site_secret
 clear_waiting
 clearable
 client

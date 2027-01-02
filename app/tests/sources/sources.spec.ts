@@ -216,6 +216,89 @@ test('a Source whose chosen Downloader is gone says so and goes back to any', as
 	expect(saved?.downloader_id).toBe(0);
 });
 
+// The saved secrets only ever come back masked, so an emptied box has to say
+// that it was emptied.
+test('emptying the extra secret of a site takes the saved one away', async () => {
+	const list = (await (await page.request.get('/api/v1/sources')).json()) as { sources: { name: string }[] };
+	const lab = list.sources.find((x) => x.name === 'Lab Torznab');
+	const site = { id: 'pinsite', name: 'PinSite', url: 'https://pinsite.test', private: true, sign_in: 'password', second_name: 'Alt 2FA Token (only with 2FA on)', kinds: ['movie'], gap_ms: 1000, per_hour: 60, timeout_ms: 5000 };
+	const saved: Record<string, unknown> = { ...lab, id: 987654, name: 'Pin Site', format: 'site', site: site.id, site_user: 'me', site_login: 'password', url: site.url, api_key: 'masked', site_secret: 'masked' };
+	const sent: Record<string, unknown>[] = [];
+	await page.route('**/api/v1/sources/sites*', (route) => route.fulfill({ json: { sites: [site], facts: {} } }));
+	await page.route('**/api/v1/sources', (route) => route.fulfill({ json: { sources: [saved] } }));
+	await page.route('**/api/v1/sources/987654/test', (route) => route.fulfill({ json: { ok: true, text: 'Connected', ms: 1, health: saved.health } }));
+	await page.route('**/api/v1/sources/987654', (route) => {
+		const body = route.request().postDataJSON() as Record<string, unknown>;
+		sent.push(body);
+		if (body.clear_site_secret) delete saved.site_secret;
+		return route.fulfill({ json: saved });
+	});
+	try {
+		await page.goto('/settings/sources');
+		const row = page.getByTestId('source').filter({ hasText: 'Pin Site' });
+		const box = page.getByLabel('Alt 2FA Token', { exact: true });
+		const save = async () => {
+			await page.getByRole('button', { name: 'Save', exact: true }).click();
+			await expect(box).toBeHidden();
+		};
+		const open = async () => {
+			await row.hover();
+			await row.getByRole('button', { name: 'Change' }).click();
+		};
+		await open();
+		await expect(box).toHaveValue('masked');
+		await save();
+		await open();
+		await box.fill('');
+		await expect(page.getByText('It will be removed when you save.')).toBeVisible();
+		await save();
+		await open();
+		await expect(box).toHaveValue('');
+		await expect(page.getByText('Only needed with two-step login.')).toBeVisible();
+		await save();
+		expect(sent.map((b) => [b.site_secret, b.clear_site_secret])).toEqual([
+			['masked', undefined],
+			[undefined, true],
+			[undefined, undefined]
+		]);
+		// Typing into saved dots replaces them, after one click and with the caret moved to the end.
+		saved.site_secret = '••••••••';
+		saved.api_key = '••••••••';
+		await page.reload();
+		await open();
+		const password = page.getByLabel('Password', { exact: true });
+		await password.click();
+		await page.keyboard.type('new-password');
+		await box.click();
+		await page.keyboard.press('End');
+		await page.keyboard.press('Backspace');
+		await page.keyboard.type('new-token');
+		await expect(page.getByText('Replaces the saved one when you save.')).toHaveCount(2);
+		await save();
+		expect([sent[3].api_key, sent[3].site_secret]).toEqual(['new-password', 'new-token']);
+		// A move to another address asks for the password beside its box.
+		await open();
+		await page.getByLabel('Address', { exact: true }).fill('https://moved.test');
+		await page.getByRole('button', { name: 'Save', exact: true }).click();
+		await expect(password).toHaveAttribute('aria-invalid', 'true');
+		await expect(password).toBeFocused();
+		await expect(page.getByText('The address changed. Type it again.')).toBeVisible();
+		expect(sent).toHaveLength(4);
+		// From a browser cookie to a password nothing is saved yet, and the box says it is needed.
+		saved.site_login = 'cookie';
+		delete saved.site_secret;
+		await page.reload();
+		await open();
+		await page.getByTestId('so-login').selectOption('passkey');
+		await expect(page.getByText(/^Saved/)).toHaveCount(0);
+		await page.getByRole('button', { name: 'Save', exact: true }).click();
+		await expect(password).toHaveAttribute('aria-invalid', 'true');
+		expect(sent).toHaveLength(4);
+	} finally {
+		await page.unrouteAll({ behavior: 'wait' });
+	}
+});
+
 test('Try now clears a recovered Indexer from Settings, its row and its Health page', async () => {
 	let up = false;
 	const feed = createServer((_, res) => {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/HolyArrs/holyarrs/app/backend/internal/core/database"
@@ -131,7 +132,7 @@ func (h *Handlers) listSources(w http.ResponseWriter, r *http.Request) {
 	webserver.WriteJSON(w, http.StatusOK, map[string]any{"sources": out})
 }
 
-const sourceHelp = `send name, format (torznab, newznab, rss or site; a site Source also sends site: an id from GET /api/v1/sources/sites; for unit3d, any UNIT3D tracker, url is its address and api_key your API token there), url, and if needed api_key (for a site that asks for a user id, site_user is that id; for a site that signs in with a cookie, api_key is the browser cookie with an optional site_agent; for a site with sign_in password, site_user is your user name and api_key your password, with site_secret when the site asks one more), protocol, use_for {feed, auto_search, hand_search}, only_if_empty (ask it only when the other Sources find nothing), kinds, categories, min_seeders, limits, priority (1 to 50), allow_local_network, proxy, proxy_password, proxy_allow_local_network, multi_languages (language codes a MULTi release carries here), no_language_languages (language codes a release here carries when its name shows none)`
+const sourceHelp = `send name, format (torznab, newznab, rss or site; a site Source also sends site: an id from GET /api/v1/sources/sites; for unit3d, any UNIT3D tracker, url is its address and api_key your API token there), url, and if needed api_key (for a site that asks for a user id, site_user is that id; for a site that signs in with a cookie, api_key is the browser cookie with an optional site_agent; for a site with sign_in password, site_user is your user name and api_key your password, with site_secret when the site asks one more and clear_site_secret to take the saved one away), protocol, use_for {feed, auto_search, hand_search}, only_if_empty (ask it only when the other Sources find nothing), kinds, categories, min_seeders, limits, priority (1 to 50), allow_local_network, proxy, proxy_password, proxy_allow_local_network, multi_languages (language codes a MULTi release carries here), no_language_languages (language codes a release here carries when its name shows none)`
 
 // readSource reads a Source body; the masked placeholder keeps the stored secret.
 func readSource(w http.ResponseWriter, r *http.Request) (Input, bool) {
@@ -142,7 +143,7 @@ func readSource(w http.ResponseWriter, r *http.Request) (Input, bool) {
 	if in.APIKey == secrets.Masked {
 		in.APIKey = ""
 	}
-	if in.SiteSecret == secrets.Masked {
+	if in.SiteSecret = strings.TrimSpace(in.SiteSecret); in.SiteSecret == secrets.Masked {
 		in.SiteSecret = ""
 	}
 	if in.ProxyPassword == secrets.Masked {

@@ -21,7 +21,7 @@
 	import ConnectHelp from '#lib/ui/ConnectHelp.svelte';
 	import { ConnectBridge } from '#lib/sources/index.ts';
 	import { partOff } from '#lib/mediafiles/index.ts';
-	import { healthTone, healthWord, pausedUntil, SourceCheck, emptyForm, formBody, formFrom, ms, uses, asksUser, noSiteList, allSites, userLabel, cookieSite, passwordSite, tokenSite, SignInSheet, feedOnly, followSites, loadSites, pickSite, siteByID, siteList, keySiteOf, siteProtocol, switchFormat, freeleechKnown, sendToChoices, type SourceForm } from '#lib/sources/index.ts';
+	import { healthTone, healthWord, pausedUntil, SourceCheck, emptyForm, formBody, formFrom, ms, uses, asksUser, noSiteList, allSites, userLabel, cookieSite, passwordSite, tokenSite, SignInSheet, feedOnly, followSites, loadSites, pickSite, siteByID, siteList, keySiteOf, siteProtocol, switchFormat, freeleechKnown, sendToChoices, signInGaps, typedSecret, secretState, savedPassword, fieldName, shortName, twoStep, type SourceForm } from '#lib/sources/index.ts';
 	import type { SignInAsk, SourceHealth, SourceView } from '#lib/sources/index.ts';
 	import { onMount, tick } from 'svelte';
 	import { page } from '$app/state';
@@ -182,6 +182,7 @@
 		form = emptyForm();
 		sendGone = false;
 		formError = '';
+		tried = false;
 	}
 
 	function startChange(s: SourceView) {
@@ -192,6 +193,7 @@
 		form = formFrom(s);
 		sendGone = false;
 		formError = '';
+		tried = false;
 		formOpen = true;
 	}
 
@@ -220,6 +222,32 @@
 		form.api_key = '';
 	}
 
+	// The dots of a saved secret leave its box as soon as it is changed, so they never become part of the new one.
+	function secretTyped(e: Event, key: 'api_key' | 'site_secret') {
+		const box = e.currentTarget as HTMLInputElement;
+		box.value = form[key] = typedSecret(box.value, editing?.[key]);
+	}
+	// A save that would fail is held back, and each box it is about says why.
+	let tried = $state(false);
+	const gaps = $derived(tried ? signInGaps(form, editing) : {});
+	// The last sign-in was refused: the form says so, above the boxes to correct.
+	const refused = $derived(!isNew && sitePassword && form.site_login !== 'cookie' && editing?.health?.reason === 'key');
+	// One line under each box, true for what it holds now. A box with an error shows that instead.
+	const passwordHint = $derived.by(() => {
+		const state = secretState(form.api_key, savedPassword(editing));
+		if (state === 'none') return t('settings.sources.sitePasswordHint');
+		return state === 'new' ? t('settings.sources.secretReplaces') : t('settings.sources.secretSaved');
+	});
+	const secondName = $derived(shortName(keySite?.second_name));
+	const secondHint = $derived.by(() => {
+		const state = secretState(form.site_secret, editing?.site_secret);
+		if (state === 'new') return t('settings.sources.secretReplaces');
+		if (state === 'saved') return t(siteTrades ? 'settings.sources.secretSaved' : 'settings.sources.secondSaved');
+		if (siteTrades) return state === 'empty' ? t('settings.sources.signInNeeded') : keySite?.key_where || t('settings.sources.siteKeyHint');
+		if (state === 'empty') return t('settings.sources.secondRemoves');
+		return t(twoStep(keySite?.second_name) ? 'settings.sources.secondTwoStep' : 'settings.sources.secondIfAsked');
+	});
+
 	function setFormat(v: string) {
 		switchFormat(form, v as SourceForm['format']);
 		firstSite();
@@ -232,12 +260,18 @@
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
 		if (!formOpen) return;
-		busy = true;
 		formError = '';
+		tried = true;
+		if (Object.keys(signInGaps(form, editing)).length) {
+			await tick();
+			document.querySelector<HTMLElement>('.sc-form [aria-invalid="true"]')?.focus();
+			return;
+		}
+		busy = true;
 		const sent = forms.sent();
 		const name = form.name.trim();
 		try {
-			const body = formBody(form);
+			const body = formBody(form, editing);
 			const saved = isNew ? await api.post<SourceView>('/sources', body) : await api.put<SourceView>(`/sources/${editing!.id}`, body);
 			toasts.push(t('settings.sources.saved', { name: saved.name }), 'ok');
 			forgetTags();
@@ -381,6 +415,7 @@
 				</span>
 			</Field>
 			{#if form.format === 'site'}
+				{#if refused}<p class="form-error" role="status" data-testid="so-refused">{t('settings.sources.signInFailed')}</p>{/if}
 				{#if sitePassword && !siteTrades}
 					<Field id="so-login" label={t('settings.sources.siteLoginLabel')}>
 						<select id="so-login" class="input" value={form.site_login} onchange={(e) => changeLogin(e.currentTarget.value)} data-testid="so-login">
@@ -397,15 +432,16 @@
 						<input id="so-agent" class="input mono" bind:value={form.site_agent} maxlength="500" autocomplete="off" spellcheck="false" />
 					</Field>
 				{:else if sitePassword}
-					<Field id="so-user" label={keySite?.key_name || t('settings.sources.siteNameLabel')} hint={siteTrades ? undefined : keySite?.key_where}>
+					<Field id="so-user" label={fieldName(keySite?.key_name) || t('settings.sources.siteNameLabel')} hint={siteTrades ? undefined : keySite?.key_where}>
 						<input id="so-user" class="input" bind:value={form.site_user} maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" />
 					</Field>
-					<Field id="so-key" label={t('settings.sources.sitePasswordLabel')} hint={t('settings.sources.sitePasswordHint')}>
-						<input id="so-key" class="input" type="password" bind:value={form.api_key} autocomplete="new-password" aria-describedby="so-key-hint" />
+					<Field id="so-key" label={t('settings.sources.sitePasswordLabel')} hint={gaps.password ? undefined : passwordHint} error={gaps.password && t(gaps.password === 'moved' ? 'settings.sources.addressChanged' : 'settings.sources.signInNeeded')}>
+						<input id="so-key" class="input" type="password" value={form.api_key} oninput={(e) => secretTyped(e, 'api_key')} autocomplete="new-password" aria-invalid={!!gaps.password} aria-describedby={gaps.password ? 'so-key-error' : 'so-key-hint'} />
 					</Field>
 					{#if keySite?.second_name}
-						<Field id="so-second" label={keySite.second_name} hint={(siteTrades && keySite.key_where) || t('settings.sources.siteSecondHint')}>
-							<input id="so-second" class="input" type="password" bind:value={form.site_secret} autocomplete="new-password" aria-describedby="so-second-hint" />
+						<Field id="so-second" label={secondName} hint={gaps.second ? undefined : secondHint}
+							error={gaps.second && t(gaps.second === 'needed' ? 'settings.sources.signInNeeded' : gaps.second === 'moved' ? 'settings.sources.addressChanged' : 'settings.sources.secondAgain')}>
+							<input id="so-second" class="input" type="password" value={form.site_secret} oninput={(e) => secretTyped(e, 'site_secret')} autocomplete="new-password" aria-invalid={!!gaps.second} aria-describedby={gaps.second ? 'so-second-error' : 'so-second-hint'} />
 						</Field>
 					{/if}
 				{:else if siteNeedsUser}
@@ -414,12 +450,12 @@
 					</Field>
 				{/if}
 				{#if siteNeedsKey && !siteCookie && !sitePassword}
-					<Field id="so-key" label={keySite?.key_name || (siteToken ? t('settings.sources.tokenLabel') : keySite?.sign_in === 'key' ? t('settings.sources.apiKeyLabel') : t('settings.sources.siteKeyLabel'))} hint={keySite?.key_where || (siteToken ? t('settings.sources.tokenHint') : t('settings.sources.siteKeyHint'))}>
+					<Field id="so-key" label={fieldName(keySite?.key_name) || (siteToken ? t('settings.sources.tokenLabel') : keySite?.sign_in === 'key' ? t('settings.sources.apiKeyLabel') : t('settings.sources.siteKeyLabel'))} hint={keySite?.key_where || (siteToken ? t('settings.sources.tokenHint') : t('settings.sources.siteKeyHint'))}>
 						<input id="so-key" class="input mono" type="password" bind:value={form.api_key} autocomplete="new-password" spellcheck="false" />
 					</Field>
 				{/if}
 			{:else if form.format !== 'rss' || keySite?.sign_in === 'key'}
-				<Field id="so-key" label={keySite?.key_name || t('settings.sources.apiKeyLabel')} hint={keySite?.key_where || t('settings.sources.apiKeyHint')}>
+				<Field id="so-key" label={fieldName(keySite?.key_name) || t('settings.sources.apiKeyLabel')} hint={keySite?.key_where || t('settings.sources.apiKeyHint')}>
 					<input id="so-key" class="input mono" type="password" bind:value={form.api_key} autocomplete="new-password" spellcheck="false" />
 				</Field>
 			{/if}
@@ -610,6 +646,8 @@
 {/if}
 
 <style>
+	/* A box a save is held on, also while it has the focus: the shared focus rule is !important, so this is too. */
+	.sc-form :global(.field .input[aria-invalid='true']) { outline: 1.5px solid var(--fail) !important; }
 	.no-list { display: grid; justify-items: start; gap: var(--s-2); }
 	.no-list p { margin: 0; }
 	.testline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
