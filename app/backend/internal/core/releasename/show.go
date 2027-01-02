@@ -21,7 +21,7 @@ var (
 	seGap         = `(?:` + sep + `?-` + sep + `?|` + sep + `)?`
 	reMultiSeason = regexp.MustCompile(`(?i)\bS(\d{1,2})` + sep + `?-` + sep + `?S(\d{1,2})\b`)
 	// "S01-03", "S01.S02.S03", "Season 1-3", "Seasons 1 - 3", "Seasons 1 to 3".
-	reSeasonRange = regexp.MustCompile(`(?i)\b(?:S(\d{1,2})-(\d{1,2})|S(\d{1,2})(?:[\s.]S\d{1,2})*[\s.]S(\d{1,2})|Season` + sep + `?(\d{1,2})-(\d{1,2})|Seasons` + sep + `?(\d{1,2})` + sep + `?(?:-|to)` + sep + `?(\d{1,2}))\b`)
+	reSeasonRange = regexp.MustCompile(`(?i)\b(?:S(\d{1,2})-(\d{1,2})|S(\d{1,2})(?:[\s.]S\d{1,2})*[\s.]S(\d{1,2})|Season` + sep + `?(\d{1,2})-(\d{1,2})|(?:Seasons|Stagioni)` + sep + `?(\d{1,2})` + sep + `?(?:-|to)` + sep + `?(\d{1,2}))\b`)
 	// "S01 and S02", "S01 & S02", "S01 + S02", "S01, S02 and S03",
 	// "Season 1 and 2", "Seasons 1, 2 and 3": a list of seasons.
 	seasonJoin     = `(?:` + sep + `*[,&+]` + sep + `*(?:and` + sep + `+)?|` + sep + `+and` + sep + `+)`
@@ -34,8 +34,6 @@ var (
 	// then more episodes: E06, -06, -E06, +E06, &E06, .S01E06, " - S01E06".
 	reEpisodes = regexp.MustCompile(`(?i)(?:\b|(?-i:[a-z]))S` + seasonNum + seGap + `Ep?\.?(\d{1,4})(?-i:[ab])?((?:(?:` + sep + `?[-+&]?` + sep + `?|\s-\s)(?:S\d{1,4})?Ep?\d{1,4}|-\d{1,4})*)(?:v(\d))?\b`)
 	reEpMore   = regexp.MustCompile(`(?i)(-)?` + sep + `?(?:S(\d{1,4}))?(?:Ep?)?(\d{1,4})`)
-	// "Season 1 Episode 5".
-	reSeasonEpisode = regexp.MustCompile(`(?i)\bSeason` + sep + `?(\d{1,3})` + sep + `?(?:-` + sep + `?)?Episode` + sep + `?(\d{1,4})(?:v(\d))?\b`)
 	// 1x05, 1x5, 2016x05, then -06, x06, " - 1x06".
 	// The second letter in [xх] is Cyrillic; Russian trackers write it.
 	reCross      = regexp.MustCompile(`(?i)(?:^|[\s._\-\[(])(\d{1,2}|(?:19|20)\d\d)[xх](\d{1,3})((?:-[xх]?\d{1,3}|[xх]\d{1,3}|(?:\s?-\s?|[._])\d{1,2}[xх]\d{1,3})*)\b`)
@@ -328,8 +326,8 @@ func findNumbers(s string, anime, show, file bool) (showHit, int, int, bool) {
 			return episodeHit(season, eps).version(s, m[8:10]), m[2] - 1, m[1], true // m[2]-1: the S, not a title letter before it
 		}
 	}
-	if m := reSeasonEpisode.FindStringSubmatchIndex(s); m != nil {
-		return episodeHit(atoi(s[m[2]:m[3]]), []int{atoi(s[m[4]:m[5]])}).version(s, m[6:8]), m[0], m[1], true
+	if h, start, end, ok := seasonEpisode(s); ok {
+		return h, start, end, true
 	}
 	for _, m := range reCross.FindAllStringSubmatchIndex(s, -1) {
 		season, ep := atoi(s[m[2]:m[3]]), atoi(s[m[4]:m[5]])

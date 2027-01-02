@@ -32,7 +32,7 @@ var (
 	reBareTo = regexp.MustCompile(`(?i)^(?:[-~–—～]|` + sep + `to` + sep + `)(\d{1,4})(?:v(\d))?(END|FIN)?\b`)
 	// reRunWord is a word that may stand between a run and its tags: the end of
 	// a batch, or the channel or service it came from.
-	reRunWord    = regexp.MustCompile(`(?i)^(?:END|Fin|Final|Complete|Batch|Netflix|Disney(?:\+|Plus)?|Coupang|Play|KBS\d?|MBC|SBS|tvN|JTBC|OCN|ENA|HQ|VIU|Viki|TVING|Wavve|iQIYI|WeTV|Youku|Kocowa|Bilibili|Subbed|VOSTFR)$`)
+	reRunWord    = regexp.MustCompile(`(?i)^(?:END|Fin|Final|Complete|Batch|Netflix|Disney(?:\+|Plus)?|Coupang|Play|KBS\d?|MBC|SBS|tvN|JTBC|OCN|ENA|HQ|VIU|Viki|TVING|Wavve|iQIYI|WeTV|Youku|Kocowa|Bilibili|Subbed|Subs?|Completa|VOSTFR)$`)
 	reQuotedFile = regexp.MustCompile(`"([^"]+)\.([A-Za-z0-9]{2,4})"`)
 )
 
@@ -139,4 +139,86 @@ func tagsNext(rest string) bool {
 		}
 		rest = rest[len(w):]
 	}
+}
+
+// "Season 1 Episode 5", and the same in words other languages use:
+// "Stagione 1 Episodio 5", "Staffel 1 Folge 5", "S02 Ep 05". A lone "E" counts
+// only glued to its number: "Stagione 1 e 2" is two seasons. The groups are
+// the season word, season, gap, episode word (one for several in the next),
+// episode and version.
+var reSeasonEpisode = regexp.MustCompile(`(?i)\b(?:(Season|Stagione|Saison|Temporada|Staffel)` + sep + `?|S)(\d{1,3})([\s._,()\[\]-]{0,4})` +
+	`(?:((Episodi|Episodios|Epis[oó]dios|[EÉ]pisodes|Puntate|Cap[ií]tulos|Folgen)|Episodio|Epis[oó]dio|[EÉ]pisode|Puntata|Cap[ií]tulo|Folge|Ep\.?)` + sep + `?|E)` +
+	`(\d{1,4})(?:v(\d))?\b`)
+
+// reMoreEp is what may name more episodes after the first: a joiner, maybe
+// "E" or the episode word again, and a number.
+var reMoreEp = regexp.MustCompile(`(?i)^(?:[\s._]*?(->|[-–—~+&,/]|à|(?:to|thru|al|fino[\s._]al?|a|bis|e|y|und|et|and)\b)[\s._]*|[\s._]+)` +
+	`((?:Episodio|Epis[oó]dio|[EÉ]pisode|Puntata|Cap[ií]tulo|Folge|Ep?\.?)[\s._]*)?(\d{1,4})(?:v\d)?\b`)
+
+// seasonEpisode reads a season and its episodes written out. It reads nothing,
+// leaving the season, when it can't tell which episodes the name means.
+func seasonEpisode(s string) (showHit, int, int, bool) {
+	var none showHit
+	m := reSeasonEpisode.FindStringSubmatchIndex(s)
+	if m == nil {
+		return none, 0, 0, false
+	}
+	group := func(i int) string {
+		if m[2*i] < 0 {
+			return ""
+		}
+		return s[m[2*i]:m[2*i+1]]
+	}
+	season, word, first := strings.ToLower(group(1)), strings.ToLower(group(4)), atoi(group(6))
+	short := len(word) <= 3 // "Ep", "Ep." or "E"
+	if season == "" && (!short || word == "" || group(3) == "") {
+		return none, 0, 0, false // after a bare S only "S02 Ep 05"
+	}
+	// "Season 1 Episode 5" was read before the other words were, so it still
+	// is when what follows says nothing.
+	old := season == "season" && word == "episode" && strings.Trim(group(3), " ._-") == ""
+	// "Episodio 2019" is a year, and "Temporada 1 Capitulo 105" may be episode 5.
+	if !old && isYearNum(group(6)) || strings.HasPrefix(word, "cap") && first >= 100 {
+		return none, 0, 0, false
+	}
+	eps, end := []int{first}, m[1]
+	for {
+		x := reMoreEp.FindStringSubmatch(s[end:])
+		if x == nil {
+			break
+		}
+		rest, n, last := s[end+len(x[0]):], atoi(x[3]), eps[len(eps)-1]
+		if x[2] == "" && (isYearNum(x[3]) || n == 264 || n == 265) { // a year or a codec
+			break
+		}
+		// A number with nothing joining it ("Ep 01 10") may end a run.
+		bare := x[1] == "" && x[2] == ""
+		if bare && (n <= last || !tagsNext(rest)) {
+			break
+		}
+		var add []int
+		if !bare && n > last && (x[2] != "" || tagsNext(rest)) {
+			switch strings.ToLower(x[1]) {
+			case "-", "–", "—", "~", "to", "thru", "al", "a", "à", "bis":
+				add = span(last+1, n)
+			case "":
+				add = []int{n}
+			default: // "and", and the ranges not read ("1 fino al 10"): two in a row only
+				if n == last+1 {
+					add = []int{n}
+				}
+			}
+		}
+		if add == nil {
+			if old {
+				break
+			}
+			return none, 0, 0, false
+		}
+		eps, end = append(eps, add...), end+len(x[0])
+	}
+	if group(5) != "" && len(eps) == 1 {
+		return none, 0, 0, false // "Episodi 10" may count them
+	}
+	return episodeHit(atoi(group(2)), eps).version(s, m[14:16]), m[0], end, true
 }

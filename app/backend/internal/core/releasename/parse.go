@@ -465,7 +465,7 @@ func Parse(name string, h Hints) Result {
 		// that the episode reader takes as part of the episode numbers is
 		// not a group. One reader decides, so a new episode form needs no
 		// second pattern here.
-		if !compound && reNumNext.MatchString(after[0]) {
+		if !compound && (reNumNext.MatchString(after[0]) || reMoreEp.MatchString("-"+after[0])) {
 			if _, _, end, ok := findShow(strings.ReplaceAll(s, "_", " "), false, h.Show, file); ok && end > i {
 				compound = true
 			}
