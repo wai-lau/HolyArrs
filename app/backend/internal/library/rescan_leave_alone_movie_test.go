@@ -13,6 +13,7 @@ import (
 	"github.com/HolyArrs/holyarrs/app/backend/internal/core/database"
 	domain "github.com/HolyArrs/holyarrs/app/backend/internal/core/model"
 	"github.com/HolyArrs/holyarrs/app/backend/internal/mediafiles"
+	"github.com/HolyArrs/holyarrs/app/backend/internal/metadata"
 )
 
 // leftAloneMovieNote is a movie whose found file was set to Leave alone while
@@ -248,10 +249,38 @@ func TestPartBesideOneLeftAloneWhenMetadataFails(t *testing.T) {
 // A part noticed only after the other was set to Leave alone sends the movie
 // to Review, as the two parts found together do.
 func TestLatePartBesideOneLeftAloneGoesToReview(t *testing.T) {
+	s, _, id := latePartBesideOneLeftAlone(t, splitTMDB, "Heat.1995.cd1.avi", "Heat.1995.cd2.avi")
+	needsParts(t, s, id, 2)
+}
+
+// While the metadata server cannot tell whether "pt1" and "pt2" are two
+// films, a part noticed late is neither linked nor marked: the next scan that
+// gets an answer sends the movie to Review.
+func TestLatePartBesideOneLeftAloneWaitsForMetadata(t *testing.T) {
+	s, svc, id := latePartBesideOneLeftAlone(t, failingTMDB{splitTMDB, "Heat part"}, "Heat.1995.pt1.avi", "Heat.1995.pt2.avi")
+	if sl := slotsOf(t, s, id)[0]; sl.State != mediafiles.SlotWanted || sl.FileID != nil {
+		t.Fatalf("slot %s, file %v, want still wanted", sl.State, sl.FileID)
+	}
+	var reason sql.NullString
+	if err := s.Read().QueryRow("SELECT leftover_reason FROM files WHERE relative_path = ?", "Heat (1995)/Heat.1995.pt2.avi").Scan(&reason); err != nil || reason.Valid {
+		t.Fatalf("pt2 reason %v %v, want none", reason, err)
+	}
+	svc.Metadata = splitTMDB
+	if _, err := svc.Rescan(context.Background(), domain.System); err != nil {
+		t.Fatal(err)
+	}
+	needsParts(t, s, id, 2)
+}
+
+// latePartBesideOneLeftAlone finds a movie in two parts, sets the first to
+// Leave alone, and scans again, asking md, as if the second had only just
+// come in.
+func latePartBesideOneLeftAlone(t *testing.T, md metadata.Provider, first, second string) (*database.Store, *Service, int64) {
+	t.Helper()
 	s := open(t)
 	ctx := context.Background()
 	lf := addFolder(t, s)
-	for i, f := range []string{"Heat.1995.cd1.avi", "Heat.1995.cd2.avi"} {
+	for i, f := range []string{first, second} {
 		writeFile(t, filepath.Join(lf.Path, "Heat (1995)", f), strings.Repeat("x", 100-i))
 	}
 	svc := &Service{Store: s, Metadata: splitTMDB, Now: func() time.Time { return now }}
@@ -264,21 +293,74 @@ func TestLatePartBesideOneLeftAloneGoesToReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	needsParts(t, s, id, 2)
-	var cd1, cd2 int64
-	for name, dst := range map[string]*int64{"Heat.1995.cd1.avi": &cd1, "Heat.1995.cd2.avi": &cd2} {
+	var one, two int64
+	for name, dst := range map[string]*int64{first: &one, second: &two} {
 		if err := s.Read().QueryRow("SELECT id FROM files WHERE origin = 'found' AND relative_path = ?", "Heat (1995)/"+name).Scan(dst); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	if err := svc.DismissLeftover(ctx, id, cd1, true); err != nil {
+	if err := svc.DismissLeftover(ctx, id, one, true); err != nil {
 		t.Fatal(err)
 	}
-	// Back to looking, and cd2 not noticed yet: it comes in later.
+	// Back to looking, and the second part not noticed yet: it comes in later.
 	if err := s.Write(ctx, func(tx *sql.Tx) error {
 		if err := mediafiles.MoveSlotTx(tx, slotsOf(t, s, id)[0].ID, mediafiles.SlotWanted, "search again", domain.System); err != nil {
 			return err
 		}
-		_, err := tx.Exec("DELETE FROM files WHERE id = ?", cd2)
+		_, err := tx.Exec("DELETE FROM files WHERE id = ?", two)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	svc.Metadata = md
+	if _, err := svc.Rescan(ctx, domain.System); err != nil {
+		t.Fatal(err)
+	}
+	return s, svc, id
+}
+
+// A part left alone for another reason than the split (a download held the
+// movie when it was found) still counts as a part: the other part and a cut
+// found later send the movie to Review, and making the cut its own Version
+// does not link the other part as the last cut.
+func TestLatePartAndCutBesideOneLeftAloneForAnotherReason(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	lf := addFolder(t, s)
+	for f, size := range map[string]int{"Heat.1995.cd1.avi": 100, "Heat.1995.cd2.avi": 99, "Heat.1995.Extended.Cut.avi": 50} {
+		writeFile(t, filepath.Join(lf.Path, "Heat (1995)", f), strings.Repeat("x", size))
+	}
+	svc := &Service{Store: s, Metadata: splitTMDB, Now: func() time.Time { return now }}
+	res, err := svc.Adopt(ctx, lf.ID, []AdoptChoice{{Folder: "Heat (1995)", TMDB: "949"}}, domain.System)
+	if err != nil || res[0].Error != "" {
+		t.Fatalf("adopt %+v %v", res, err)
+	}
+	id := res[0].TitleID
+	if _, err := svc.Rescan(ctx, domain.System); err != nil {
+		t.Fatal(err)
+	}
+	note := func(name string) int64 {
+		t.Helper()
+		var fid int64
+		if err := s.Read().QueryRow("SELECT id FROM files WHERE origin = 'found' AND relative_path = ?", "Heat (1995)/"+name).Scan(&fid); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		return fid
+	}
+	cd1 := note("Heat.1995.cd1.avi")
+	if err := svc.DismissLeftover(ctx, id, cd1, true); err != nil {
+		t.Fatal(err)
+	}
+	// cd1 was left alone while a download held the movie, and cd2 and the
+	// cut were not noticed yet: they come in later.
+	if err := s.Write(ctx, func(tx *sql.Tx) error {
+		if err := mediafiles.SetLeftoverReason(ctx, tx, cd1, "movie_copy_choice"); err != nil {
+			return err
+		}
+		if err := mediafiles.MoveSlotTx(tx, slotsOf(t, s, id)[0].ID, mediafiles.SlotWanted, "search again", domain.System); err != nil {
+			return err
+		}
+		_, err := tx.Exec("DELETE FROM files WHERE origin = 'found' AND id != ?", cd1)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -287,4 +369,10 @@ func TestLatePartBesideOneLeftAloneGoesToReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	needsParts(t, s, id, 2)
+	if _, err := svc.LeftoverVersion(ctx, id, note("Heat.1995.Extended.Cut.avi"), "", domain.System); err != nil {
+		t.Fatal(err)
+	}
+	if got := linkedFiles(t, s, id); len(got) != 1 || got[0] != "Heat (1995)/Heat.1995.Extended.Cut.avi" {
+		t.Fatalf("linked %v, want only the cut", got)
+	}
 }

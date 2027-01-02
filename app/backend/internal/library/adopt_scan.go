@@ -712,7 +712,8 @@ func (s *Service) linkFoundMovie(ctx context.Context, lf mediafiles.LibraryFolde
 	}
 	if only = videoOverImage(only); len(only) > 1 {
 		if linked == 0 {
-			if err := s.holdSplitMovie(ctx, lf, v, only, by); err != nil {
+			// A part left alone still counts: the other part is no copy.
+			if err := s.holdSplitMovie(ctx, lf, v, slices.Concat(only, alone), by); err != nil {
 				return err
 			}
 		}
@@ -724,14 +725,23 @@ func (s *Service) linkFoundMovie(ctx context.Context, lf mediafiles.LibraryFolde
 	// One part of a split movie is no whole movie, also when a person set
 	// its other part to Leave alone: the folder on disk still holds both. A
 	// part noticed only now sends the movie to Review, as both would have.
-	// With part names this asks the metadata server at each scan.
-	if len(alone) > 0 && s.maybeSplitCopy(ctx, v.TitleID, v.ID, only[0].RelativePath) {
-		if linked == 0 {
-			if err := s.holdSplitMovie(ctx, lf, v, slices.Concat(only, alone), by); err != nil {
-				return err
-			}
+	// With part names this asks the metadata server at each scan, while the
+	// scan holds the rescan and file locks (the search's own time limits
+	// apply).
+	if len(alone) > 0 {
+		split, unsure := s.splitOrUnsure(ctx, v.TitleID, v.ID, only[0].RelativePath)
+		if unsure {
+			// The note stays as it is, and the next scan asks again.
+			return nil
 		}
-		return s.markLeftovers(ctx, only, "movie_more_than_one")
+		if split {
+			if linked == 0 {
+				if err := s.holdSplitMovie(ctx, lf, v, slices.Concat(only, alone), by); err != nil {
+					return err
+				}
+			}
+			return s.markLeftovers(ctx, only, "movie_more_than_one")
+		}
 	}
 	_, err = s.adoptMovieCopy(ctx, v.TitleID, v.ID, CopyAdoption{RelativePath: only[0].RelativePath}, true, by)
 	if errors.Is(err, ErrCopyChoice) {

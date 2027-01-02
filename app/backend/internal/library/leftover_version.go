@@ -94,12 +94,19 @@ func (s *Service) linkLastCut(ctx context.Context, titleID int64, from mediafile
 	if err != nil {
 		return
 	}
-	all := len(notes)
 	notes = slices.DeleteFunc(notes, func(f mediafiles.File) bool { return f.LeftoverDismissed })
-	if len(notes) != 1 || len(notes) < all && s.maybeSplitCopy(ctx, titleID, from.ID, notes[0].RelativePath) {
+	if len(notes) != 1 || leftAlone(ctx, s.Store.Read(), from.ID) && s.maybeSplitCopy(ctx, titleID, from.ID, notes[0].RelativePath) {
 		return
 	}
 	_, _ = s.adoptMovieCopy(ctx, titleID, from.ID, CopyAdoption{RelativePath: notes[0].RelativePath}, true, by)
+}
+
+// leftAlone says a video found in Version id's folder is set to Leave alone,
+// whatever kept it out first. When that cannot be read, it says yes: the
+// split check then decides.
+func leftAlone(ctx context.Context, db *sql.DB, id int64) bool {
+	notes, err := mediafiles.FoundNotes(ctx, db, id)
+	return err != nil || slices.ContainsFunc(notes, func(n mediafiles.FoundNote) bool { return n.Dismissed })
 }
 
 // CutName is the Version name a cut's file name gives: the text of its

@@ -143,11 +143,19 @@ func (s *Service) SplitCopy(ctx context.Context, titleID, versionID int64, rel s
 // whole movie: a failed metadata search counts as split here, so the video
 // stays a note until a later scan gets an answer.
 func (s *Service) maybeSplitCopy(ctx context.Context, titleID, versionID int64, rel string) bool {
+	split, unsure := s.splitOrUnsure(ctx, titleID, versionID, rel)
+	return split || unsure
+}
+
+// splitOrUnsure is SplitCopy, and says too when a metadata search failed, so
+// the answer may be wrong.
+func (s *Service) splitOrUnsure(ctx context.Context, titleID, versionID int64, rel string) (split, unsure bool) {
 	if s.Metadata == nil {
-		return s.splitCopy(ctx, nil, titleID, versionID, rel)
+		return s.splitCopy(ctx, nil, titleID, versionID, rel), false
 	}
 	md := &searchFailed{Provider: s.Metadata}
-	return s.splitCopy(ctx, md, titleID, versionID, rel) || md.failed
+	split = s.splitCopy(ctx, md, titleID, versionID, rel)
+	return split, md.failed
 }
 
 func (s *Service) splitCopy(ctx context.Context, md metadata.Provider, titleID, versionID int64, rel string) bool {
