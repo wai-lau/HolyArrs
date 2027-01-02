@@ -421,11 +421,9 @@ func (set showSet) lines(ss *mediafiles.SlotSet, rel mediafiles.ReleaseFacts, re
 		ss.MatchReasons = append(ss.MatchReasons, matchFail("pilot_only", "only the pilot is selected; takes a single episode release"))
 		return
 	}
-	// A whole show of one season is that season's pack, and so is a run of
-	// every episode whose episodes are all in one season.
-	several := p.Kind.Value == releasename.KindMultiSeason ||
-		(p.Kind.Value == releasename.KindComplete || p.Show != nil && p.Show.WholeRun) &&
-			slices.ContainsFunc(found, func(e mediafiles.EpisodeRef) bool { return e.Season != found[0].Season })
+	// A whole show, or a run of every episode, of one season is that season's pack.
+	whole := p.Kind.Value == releasename.KindComplete || p.Show != nil && p.Show.WholeRun
+	several := p.Kind.Value == releasename.KindMultiSeason || whole && slices.ContainsFunc(found, func(e mediafiles.EpisodeRef) bool { return e.Season != found[0].Season })
 	if several && !rules.multiSeason {
 		ss.MatchReasons = append(ss.MatchReasons, matchFail("several_seasons", "holds more than one season; Releases with several seasons are not taken (Settings > Search)"))
 		return
