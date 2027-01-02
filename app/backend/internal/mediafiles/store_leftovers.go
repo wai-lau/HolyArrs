@@ -305,7 +305,7 @@ func ShowsWithLeftovers(ctx context.Context, q database.Lister, states []string,
 		WHERE t.kind = 'show' AND t.keep_up_to_date = 1 AND t.state = 'active' AND NOT `+LookOnlySQL+`
 		AND (? = 0 OR t.id = ?) AND (? = 0 OR v.library_folder_id = ?)
 		AND EXISTS (SELECT 1 FROM slots s WHERE s.version_id = v.id AND s.file_id IS NULL AND s.state IN (`+strings.TrimSuffix(strings.Repeat("?, ", len(states)), ", ")+`))
-		AND EXISTS (SELECT 1 FROM files f WHERE f.version_id = v.id AND `+LeftoverFilesSQL+` AND json_array_length(f.slot_ids) = 0)
+		AND EXISTS (SELECT 1 FROM files f WHERE f.version_id = v.id AND `+holdingLeftoverSQL+` AND json_array_length(f.slot_ids) = 0)
 		ORDER BY v.id`, args...)
 	if err != nil {
 		return nil, err

@@ -54,9 +54,12 @@ func unmatched(h mediafiles.VersionHold) bool {
 	return slices.ContainsFunc(h.Notes, func(n mediafiles.VersionNote) bool { return !extraNote(h.Folder, n) })
 }
 
-// extraNote is true for a noted extra, such as a trailer. A show scan gives an extra the
-// reason of any video without episode numbers, and a show's Specials folder
-// holds episodes.
+// extraNote is true for a noted extra, such as a trailer. A show scan gives
+// a video in an extras folder, or one named as a bonus video, the reason
+// extra; older notes have the reason of any video without episode numbers.
+// A show's Specials folder holds episodes. The naming setting's
+// specials folder is not known here, so its unnumbered videos count as
+// extras when it has an extras folder's name.
 func extraNote(folder string, n mediafiles.VersionNote) bool {
 	// A scan also says "extra" of a video whose name only has such a word: it
 	// counts as one here when the name says so by itself.

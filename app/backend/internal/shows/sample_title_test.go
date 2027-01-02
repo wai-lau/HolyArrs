@@ -8,6 +8,7 @@ import (
 
 	domain "github.com/HolyArrs/holyarrs/app/backend/internal/core/model"
 	"github.com/HolyArrs/holyarrs/app/backend/internal/library"
+	"github.com/HolyArrs/holyarrs/app/backend/internal/mediafiles"
 )
 
 // A rescan links an episode whose own name has the word "sample", and leaves
@@ -72,5 +73,63 @@ func TestAdoptEpisodeNamedSample(t *testing.T) {
 	var got string
 	if err := s.Read().QueryRow("SELECT group_concat(relative_path) FROM files").Scan(&got); err != nil || got != "Lab Show (2025)/Season 1/Lab.Show.S01E01.The.Free.Sample.1080p.WEB.mkv" {
 		t.Errorf("files %q %v", got, err)
+	}
+}
+
+// The second look a scan takes for an episode named with "sample" marks
+// the videos in extras folders too.
+func TestAdoptEpisodeNamedSampleMarksExtras(t *testing.T) {
+	svc, s, tmdb, _ := addShowService(t)
+	ctx := context.Background()
+	sh := labShow("tmdb", "100")
+	for i, e := range sh.Episodes {
+		if e.Season == 1 && e.Number == 1 {
+			sh.Episodes[i].Name = "The Free Sample"
+		}
+	}
+	tmdb.set(sh, "tmdb:100", "tvdb:200", "imdb:tt0100")
+	lf := addShowFolder(t, s)
+	show := filepath.Join(lf.Path, "Lab Show (2025)")
+	writeFile(t, filepath.Join(show, "Season 1", "Lab.Show.S01E01.The.Free.Sample.1080p.WEB.mkv"), "episode")
+	writeFile(t, filepath.Join(show, "Extras", "S01 - Inside Episode 2.mkv"), "featurette")
+	p, err := PlanShowAdoptFrom(ctx, s.Read(), svc.Shows, lf.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := byFolder(p)["Lab Show (2025)"]; c.Episodes != 1 || whyOf(c.Files, "Extras/S01 - Inside Episode 2.mkv") != extraWhy {
+		t.Errorf("scan: %+v", c)
+	}
+}
+
+// The second look reads the naming setting's specials folder too, though it
+// is named Extras.
+func TestAdoptEpisodeNamedSampleKeepsSpecialsFolderSetting(t *testing.T) {
+	svc, s, tmdb, _ := addShowService(t)
+	ctx := context.Background()
+	ns, err := mediafiles.ReadNaming(ctx, s.Read())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ns.SpecialsFolder = "Extras"
+	if err := library.SaveNamingAndRepoint(ctx, s, ns, domain.System); err != nil {
+		t.Fatal(err)
+	}
+	sh := labShow("tmdb", "100")
+	for i, e := range sh.Episodes {
+		if e.Season == 1 && e.Number == 1 {
+			sh.Episodes[i].Name = "The Free Sample"
+		}
+	}
+	tmdb.set(sh, "tmdb:100", "tvdb:200", "imdb:tt0100")
+	lf := addShowFolder(t, s)
+	show := filepath.Join(lf.Path, "Lab Show (2025)")
+	writeFile(t, filepath.Join(show, "Season 1", "Lab.Show.S01E01.The.Free.Sample.1080p.WEB.mkv"), "episode")
+	writeFile(t, filepath.Join(show, "Extras", "Lab Show - Lab Tour.mkv"), "special")
+	p, err := PlanShowAdoptFrom(ctx, s.Read(), svc.Shows, lf.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := byFolder(p)["Lab Show (2025)"]; c.Episodes != 1 || len(c.Videos) != 2 || whyOf(c.Files, "Extras/Lab Show - Lab Tour.mkv") == extraWhy {
+		t.Errorf("scan: %+v", c)
 	}
 }

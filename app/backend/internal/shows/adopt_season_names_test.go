@@ -1,13 +1,17 @@
 package shows
 
 import (
+	"context"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/HolyArrs/holyarrs/app/backend/internal/library"
 	"github.com/HolyArrs/holyarrs/app/backend/internal/mediafiles"
 	"github.com/HolyArrs/holyarrs/app/backend/internal/metadata"
+
+	domain "github.com/HolyArrs/holyarrs/app/backend/internal/core/model"
 )
 
 // A file in a show's folder that names its season by the season's name is
@@ -82,5 +86,35 @@ func TestMapEpisodeFilesSeasonNameEdges(t *testing.T) {
 		if !slices.Equal(got.Keys, want) {
 			t.Errorf("%q: %v %q, want %v", file, got.Keys, got.Why, want)
 		}
+	}
+}
+
+// An extra is no episode, so it has no say in how a folder is numbered: one
+// whose number runs past the season's end does not make the episodes beside
+// it count by running numbers.
+func TestFolderNumberingSkipsExtras(t *testing.T) {
+	svc, s, tmdb, _ := addShowService(t)
+	ctx := context.Background()
+	lf := addShowFolder(t, s)
+	sh := metadata.Show{Source: "tmdb", Name: "Some Show", Year: 2020, Status: "ended", IDs: map[string]string{"tmdb": "600"},
+		Seasons: []metadata.Season{{Number: 1}, {Number: 2, Name: "Rising"}}}
+	for n := 1; n <= 24; n++ {
+		e := metadata.Episode{Season: 1, Number: n, Name: fmt.Sprintf("Name %d", n), AirDate: tm("2020-01-01T00:00:00Z"), ID: fmt.Sprintf("r-%d", n)}
+		if n > 12 {
+			e.Season, e.Number = 2, n-12
+		}
+		sh.Episodes = append(sh.Episodes, e)
+	}
+	tmdb.set(sh, "tmdb:600")
+	writeFile(t, filepath.Join(lf.Path, "Some Show (2020)", "Season 2", "Some Show Rising - 03.mkv"), "three")
+	writeFile(t, filepath.Join(lf.Path, "Some Show (2020)", "Extras", "Some Show Rising - 15.mkv"), "e")
+	res, err := svc.Adopt(ctx, lf.ID, []library.AdoptChoice{{Folder: "Some Show (2020)", ID: "tmdb:600"}}, domain.System)
+	if err != nil || res[0].Error != "" {
+		t.Fatalf("adopt %+v %v", res, err)
+	}
+	var linked string
+	if err := s.Read().QueryRow("SELECT f.relative_path FROM slots sl JOIN files f ON f.id = sl.file_id WHERE sl.id = ?",
+		episodes(t, s, res[0].TitleID)["S02E03"].SlotID).Scan(&linked); err != nil || linked != "Some Show (2020)/Season 2/Some Show Rising - 03.mkv" {
+		t.Errorf("S02E03 has the file %q (%v); unknown %v", linked, err, res[0].Unknown)
 	}
 }

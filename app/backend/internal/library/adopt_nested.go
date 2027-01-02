@@ -5,11 +5,14 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/HolyArrs/holyarrs/app/backend/internal/core/releasename"
 	"github.com/HolyArrs/holyarrs/app/backend/internal/importer"
+	"github.com/HolyArrs/holyarrs/app/backend/internal/mediafiles"
 )
 
 // maxGroupDepth is how many grouping folders (letters, genres,
@@ -68,6 +71,53 @@ func MovieExtra(rel string) bool {
 	name := parts[len(parts)-1]
 	base := strings.ToLower(strings.TrimSuffix(name, path.Ext(name)))
 	return extraName(base)
+}
+
+// ListShowVideos is ListVideosN for a show's folder, with each video in an
+// extras folder below it marked Extra: a featurette named for an episode is
+// not that episode. Specials and the specials folder of the naming settings
+// are no extras folders, as they hold season 0.
+func ListShowVideos(lib, folder string, limit int, specials string, names ...string) []AdoptVideo {
+	vids := ListVideosN(lib, folder, limit, names...)
+	for i := range vids {
+		vids[i].Extra = ShowExtra(strings.TrimPrefix(vids[i].Path, path.Clean(folder)+"/"), specials)
+	}
+	return vids
+}
+
+// ShowExtra says a video in a show folder sits in an extras folder. rel is
+// its path inside the folder, with forward slashes, and specials the
+// naming setting's specials folder. A video whose name the release name
+// reader takes for a season 0 episode (S00E01, 0x01) is a special wherever
+// it sits: an old app may have kept its specials in a folder of this list,
+// before its naming settings moved here. Folders named sample or samples
+// are never listed at all (listVideosWhere skips them).
+func ShowExtra(rel, specials string) bool {
+	parts := strings.Split(rel, "/")
+	keep := folderWords(specials)
+	inExtras := slices.ContainsFunc(parts[:len(parts)-1], func(dir string) bool {
+		n := folderWords(dir)
+		return n != "specials" && n != keep && extraOnlyFolders[n]
+	})
+	return inExtras && !seasonZeroEpisode(parts[len(parts)-1])
+}
+
+// seasonZeroEpisode says the release name reader takes a file name for
+// episodes of season 0, as the show scan's own reading would.
+func seasonZeroEpisode(name string) bool {
+	sh := releasename.Parse(strings.TrimSuffix(name, path.Ext(name)), releasename.Hints{Show: true}).Show
+	return sh != nil && len(sh.Seasons) == 1 && sh.Seasons[0] == 0 && len(sh.Episodes) > 0
+}
+
+// SpecialsDir is the specials folder's name on disk, as the naming settings
+// write it (a character a folder name can't hold is left out or replaced),
+// also while new seasons get no folders: older ones may still have them.
+func SpecialsDir(ns mediafiles.NamingSettings) string {
+	ns.SeasonFolders = true
+	if d := mediafiles.SeasonFolder(ns, mediafiles.NameFacts{}, 0); d != "" {
+		return d
+	}
+	return ns.SpecialsFolder
 }
 
 // mainMovieVideo picks the movie's own file in a movie folder: the

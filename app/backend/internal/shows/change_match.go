@@ -8,6 +8,7 @@ import (
 	"path"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/HolyArrs/holyarrs/app/backend/internal/core/database"
 	domain "github.com/HolyArrs/holyarrs/app/backend/internal/core/model"
@@ -141,10 +142,24 @@ func (s *Service) placeFreed(ctx context.Context, titleID int64, freed []mediafi
 	if err != nil {
 		return err
 	}
-	// Each Version has its own copy of an episode.
-	vids, ids := map[int64][]library.AdoptVideo{}, map[string]int64{}
+	ns, err := mediafiles.ReadNaming(ctx, s.Store.Read())
+	if err != nil {
+		return err
+	}
+	// Each Version has its own copy of an episode. A video in an extras
+	// folder of the Version's folder is not placed by its name, as in a scan.
+	vids, ids, folders := map[int64][]library.AdoptVideo{}, map[string]int64{}, map[int64]string{}
 	for _, f := range freed {
-		vids[f.VersionID] = append(vids[f.VersionID], library.AdoptVideo{Path: f.RelativePath, Size: f.Size})
+		if _, ok := folders[f.VersionID]; !ok {
+			var v mediafiles.Version
+			if err := database.Get(ctx, s.Store.Read(), "versions", f.VersionID, &v); err != nil {
+				return err
+			}
+			folders[f.VersionID] = path.Clean(v.FolderName) + "/"
+		}
+		rel, inside := strings.CutPrefix(f.RelativePath, folders[f.VersionID])
+		extra := inside && library.ShowExtra(rel, library.SpecialsDir(ns))
+		vids[f.VersionID] = append(vids[f.VersionID], library.AdoptVideo{Path: f.RelativePath, Size: f.Size, Extra: extra})
 		ids[strconv.FormatInt(f.VersionID, 10)+":"+f.RelativePath] = f.ID
 	}
 	var items []library.LeftoverMatch

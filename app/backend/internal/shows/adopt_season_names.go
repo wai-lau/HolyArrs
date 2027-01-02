@@ -66,9 +66,11 @@ func folderNumbering(vids []library.AdoptVideo, show mediafiles.TitleRef, order 
 	if !show.HasSeasonNames() {
 		return mediafiles.NumberingUnsure
 	}
-	names := make([]string, len(vids))
-	for i, v := range vids {
-		names[i] = path.Base(v.Path)
+	names := make([]string, 0, len(vids))
+	for _, v := range vids {
+		if !v.Extra { // an extra is no episode, so it says nothing of the numbering
+			names = append(names, path.Base(v.Path))
+		}
 	}
 	return mediafiles.NumberingOf(names, show, nil, order, eps, nil)
 }

@@ -233,7 +233,7 @@ func TestLeftoverRemovedEpisodeUnmatchDismiss(t *testing.T) {
 }
 
 // Leftovers test 5 and 6: the match checks, replace, a double-episode file, a
-// special.
+// special, from extras.
 func TestLeftoverMatchChecks(t *testing.T) {
 	svc, s, tmdb, _ := addShowService(t)
 	ctx := context.Background()
@@ -252,7 +252,8 @@ func TestLeftoverMatchChecks(t *testing.T) {
 	}
 	ls := leftovers(t, svc, id)
 	mk, dbl := ls["making of copper valley.mkv"], ls["copper valley double.mkv"]
-	if mk.Reason != "no_episode_numbers" || dbl.FileID == 0 {
+	// Both sit in Extras, so they are extras: still matched by hand below.
+	if mk.Reason != "extra" || dbl.FileID == 0 {
 		t.Fatalf("leftovers %+v", ls)
 	}
 	eps := episodes(t, s, id)

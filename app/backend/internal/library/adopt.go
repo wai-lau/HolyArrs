@@ -63,6 +63,9 @@ type AdoptMatch struct {
 type AdoptVideo struct {
 	Path string `json:"path"` // relative to the Library folder
 	Size int64  `json:"size"`
+	// Extra marks a video in an extras folder of a show (ListShowVideos):
+	// it is never read as an episode.
+	Extra bool `json:"-"`
 }
 
 // AdoptCandidate is one folder in a Library folder and what it may be.

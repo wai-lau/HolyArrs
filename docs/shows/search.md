@@ -117,7 +117,7 @@ On **Downloads**, click **Held files** next to the speeds (on a phone, open the 
 ## If it does not work
 
 **An episode is never searched.**
-Cause: **Keep up to date** is off somewhere, or the episode has not aired. Or a file under [Leftover files](organise.md#leftover-files) may be that episode: HolyArrs then leaves it to you and searches the next missing episodes instead.
+Cause: **Keep up to date** is off somewhere, or the episode has not aired. Or a file under [Leftover files](organise.md#leftover-files) (not one listed as an extra) may be that episode: HolyArrs then leaves it to you and searches the next missing episodes instead.
 Fix: turn it on for the show, the season, the episode and the Version. For a leftover file, **Match** it or choose **Leave alone** on the title's **Library** tab.
 
 **A season pack is turned away.**

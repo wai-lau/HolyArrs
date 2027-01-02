@@ -162,6 +162,8 @@ func mapEpisodeFiles(vids []library.AdoptVideo, sh metadata.Show, order string, 
 		var m fileMatch
 		p := mediafiles.ParseForShow(path.Base(v.Path), releasename.Hints{Size: v.Size}, ref, nil, order, x.refs, by)
 		switch {
+		case v.Extra:
+			m.why = whyExtra
 		case !p.IsShow():
 			m.why = "the file name gives no episode numbers"
 		case mediafiles.IsPack(p):
@@ -235,7 +237,7 @@ func PlanShowAdoptFrom(ctx context.Context, db library.Reader, shows metadata.Sh
 			break
 		}
 		library.ReportScan(ctx, len(p.Folders), total)
-		vids := library.ListVideosN(lf.Path, name, maxShowVideos)
+		vids := library.ListShowVideos(lf.Path, name, maxShowVideos, library.SpecialsDir(ns))
 		c := library.AdoptCandidate{Folder: name, Videos: vids, Others: []library.AdoptMatch{}}
 		if id, ok := known[library.FolderKey(name, fold)]; ok {
 			c.Status, c.Why, c.TitleID = "in_library", "this folder already belongs to a show in the Library", id
@@ -306,7 +308,7 @@ func PlanShowAdoptFrom(ctx context.Context, db library.Reader, shows metadata.Sh
 		}
 		// An episode with "sample" in its own name is known only now.
 		if names := showFileNames(sh); strings.Contains(strings.ToLower(strings.Join(names, " ")), "sample") {
-			vids = library.ListVideosN(lf.Path, name, maxShowVideos, names...)
+			vids = library.ListShowVideos(lf.Path, name, maxShowVideos, library.SpecialsDir(ns), names...)
 			c.Videos = vids
 		}
 		c.Files = mapEpisodeFiles(vids, sh, defs.EpisodeOrder, lf.Path)
@@ -601,6 +603,10 @@ func (s *Service) recordFoundEpisodes(ctx context.Context, lf mediafiles.Library
 	if err != nil {
 		return 0, err
 	}
+	ns, err := mediafiles.ReadNaming(ctx, db)
+	if err != nil {
+		return 0, err
+	}
 	// Found notes of earlier rescans are looked at again, so one whose
 	// episodes are still empty gets linked.
 	// While a show's files wait to be placed because the old app numbers
@@ -622,17 +628,18 @@ func (s *Service) recordFoundEpisodes(ctx context.Context, lf mediafiles.Library
 		dismissed[f.ID] = f.Dismissed
 	}
 	var unknown []library.AdoptVideo
-	for _, vid := range library.ListVideosN(lf.Path, v.FolderName, maxShowVideos, showFileNames(sh)...) {
+	for _, vid := range library.ListShowVideos(lf.Path, v.FolderName, maxShowVideos, library.SpecialsDir(ns), showFileNames(sh)...) {
 		if !known[strings.ToLower(vid.Path)] || notes[strings.ToLower(vid.Path)] != 0 {
 			unknown = append(unknown, vid)
 		}
 	}
-	n := 0
+	n, sawExtra := 0, false
 	for _, af := range mapEpisodeFiles(unknown, sh, order, lf.Path) {
 		note := notes[strings.ToLower(af.Path)]
 		// The episode list may have changed since, so a file numbered another
-		// way is tried again.
-		if dismissed[note] || otherwise[note] && (waiting || af.Check != checkAgree) {
+		// way is tried again. One that is now in an extras folder is noted
+		// as an extra.
+		if dismissed[note] || otherwise[note] && af.Why != whyExtra && (waiting || af.Check != checkAgree) {
 			continue
 		}
 		if note == 0 {
@@ -724,13 +731,11 @@ func (s *Service) recordFoundEpisodes(ctx context.Context, lf mediafiles.Library
 				continue
 			}
 		}
-		if otherwise[note] {
+		if otherwise[note] && af.Why != whyExtra {
 			continue // not linked, so it keeps its reason
 		}
-		reason := leftoverReason(af, len(slotIDs))
-		if differ {
-			reason = seasonsDiffer
-		}
+		reason, unwaited := noteReason(af, len(slotIDs), differ)
+		sawExtra = sawExtra || unwaited && oldNumbers[note]
 		if note != 0 {
 			if err := s.Store.Write(ctx, func(tx *sql.Tx) error { return mediafiles.SetLeftoverReason(ctx, tx, note, reason) }); err != nil {
 				return n, err
@@ -752,7 +757,7 @@ func (s *Service) recordFoundEpisodes(ctx context.Context, lf mediafiles.Library
 		n++
 		known[strings.ToLower(af.Path)] = true
 	}
-	return n, nil
+	return n, s.endSeasonsWait(ctx, t.ID, sawExtra)
 }
 
 // showFolderOK says folder is a show folder directly in the Library

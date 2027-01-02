@@ -91,8 +91,8 @@ func (s *Service) letGo(ctx context.Context, files []mediafiles.File, held map[i
 		}
 		for _, f := range files {
 			// A file already waiting for the seasons keeps that reason, which
-			// no rescan links either.
-			if len(held[f.ID]) == 0 && !f.LeftoverDismissed && !personLetGo(f) && (f.LeftoverReason == nil || *f.LeftoverReason != "seasons_differ") {
+			// no rescan links either, and so does an extra.
+			if len(held[f.ID]) == 0 && !f.LeftoverDismissed && !personLetGo(f) && (f.LeftoverReason == nil || *f.LeftoverReason != "seasons_differ" && *f.LeftoverReason != "extra") {
 				if err := mediafiles.SetLeftoverReason(ctx, tx, f.ID, mediafiles.ReasonNumberedOtherwise); err != nil {
 					return err
 				}

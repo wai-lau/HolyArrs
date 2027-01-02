@@ -91,6 +91,14 @@ A quality can name the folder its new movies and shows go to, such as `/movies-4
 
 New titles and second copies on that quality go there, whether you add them by hand, approve a request, or they come from an Outside list or a Plex watchlist. A folder you pick yourself wins, and so does a folder set under Request rules or for a person. An Outside list keeps the folder saved on it; picking a quality in its form picks that quality's folder. Titles already in the Library stay where they are.
 
+## Extras in a show folder
+
+A show scan never takes a video for an episode when it sits in a folder with one of these names, in the show's folder or inside a season folder: `extras`, `extra`, `bonus`, `bonus features`, `making of`, `behind the scenes`, `deleted scenes`, `featurettes`, `featurette`, `special features`, `trailers`, `trailer`, `interviews`, `interview`, `scenes`, `shorts`, `other` and `others`. Capitals do not matter, and dots, dashes and underscores count as spaces. So a featurette like `Extras/S01 - Inside Episode 1.mkv` is not taken for episode 1.
+
+These videos show under **Leftover files** as extras, as a movie's trailers do, and you can still match one to an episode by hand. They don't stop automatic search from looking for the episode they are named after. One that an episode already uses as its file stays linked.
+
+`Specials` is still read, as it holds season 0. So is the specials folder from your naming settings, even when its name is on this list. A video named as a season 0 episode, like `Show - S00E01 - Title.mkv` or `Show - 0x01 - Title.mkv`, is read in any of these folders. A special with another name in `Shorts` or `Other` is listed as an extra, so match it by hand or move it to one of those two folders. Videos in a `sample` or `samples` folder are never read, whatever their name.
+
 ## Look-only folders
 
 Tick **Look only: never change files here** on a folder for files another app manages, like `.strm` links. HolyArrs lists what is there but never downloads into the folder, and never renames, moves or deletes anything in it. A movie kept as one `.iso` disc image in its own folder there counts as that movie's copy. If a video is there too when HolyArrs first looks, the video is the copy. With more than one image, the title page lists them so you can pick. HolyArrs never mounts or unpacks the image, so a version that asks for an audio language can't take one.

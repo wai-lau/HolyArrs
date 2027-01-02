@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -146,6 +147,59 @@ func TestChangeShowMatchPlacesDailyFilesAgain(t *testing.T) {
 	}
 	if e := episodes(t, s, id)["S01E03"]; !e.Dropped || e.State == mediafiles.SlotWanted {
 		t.Fatalf("the deleted file let go of its episode: %+v", e)
+	}
+}
+
+// A featurette linked to an episode is let go when the show changes, like a
+// file named by its air day, but is not placed again by its name: it sits in
+// an extras folder.
+func TestChangeShowMatchLeavesExtrasOut(t *testing.T) {
+	svc, s, tmdb, _ := addShowService(t)
+	ctx := context.Background()
+	lf := addShowFolder(t, s)
+	const extra = "Lab Show (2025)/Extras/Lab.Show.2025.01.12.720p.mkv"
+	writeFile(t, filepath.Join(lf.Path, filepath.FromSlash(extra)), "e")
+	res, err := svc.Adopt(ctx, lf.ID, []library.AdoptChoice{{Folder: "Lab Show (2025)", ID: "tmdb:100"}}, domain.System)
+	if err != nil || res[0].Error != "" {
+		t.Fatalf("adopt: %+v %v", res, err)
+	}
+	id := res[0].TitleID
+	slot := episodes(t, s, id)["S01E01"].SlotID
+	if err := s.Write(ctx, func(tx *sql.Tx) error {
+		var fid int64
+		if err := tx.QueryRow("SELECT id FROM files WHERE relative_path = ?", extra).Scan(&fid); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("UPDATE files SET slot_ids = ?, origin = 'adopted', leftover_reason = NULL WHERE id = ?", fmt.Sprintf("[%d]", slot), fid); err != nil {
+			return err
+		}
+		_, err := tx.Exec("UPDATE slots SET file_id = ?, state = 'in_library' WHERE id = ?", fid, slot)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sh := remake()
+	sh.Episodes[2].AirDate, sh.Episodes[2].AirDay = tm("2025-01-12T12:00:00Z"), "2025-01-12"
+	tmdb.set(sh, "tmdb:500")
+	if err := svc.Service.ChangeMatch(ctx, id, "tmdb:500", domain.System); err != nil {
+		t.Fatal(err)
+	}
+	var filled []string
+	rows, err := s.Read().Query(`SELECT json_extract(i.numbers, '$.season') || 'x' || json_extract(i.numbers, '$.episode') FROM slots sl
+		JOIN items i ON i.id = sl.item_id JOIN files f ON f.id = sl.file_id WHERE f.relative_path = ?`, extra)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var e string
+		if err := rows.Scan(&e); err != nil {
+			t.Fatal(err)
+		}
+		filled = append(filled, e)
+	}
+	if len(filled) != 0 {
+		t.Errorf("the featurette fills episodes %v", filled)
 	}
 }
 
