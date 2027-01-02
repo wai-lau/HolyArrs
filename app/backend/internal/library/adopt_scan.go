@@ -679,8 +679,7 @@ func (s *Service) linkFoundMovie(ctx context.Context, lf mediafiles.LibraryFolde
 	}
 	var linked int
 	_ = s.Store.Read().QueryRowContext(ctx, "SELECT count(*) FROM files WHERE version_id = ? AND origin != 'found' AND state = 'present'", v.ID).Scan(&linked)
-	var only, extras, parts []mediafiles.File
-	leftAlone := false
+	var only, extras, parts, alone []mediafiles.File
 	names, minutes := s.namesAndMinutes(ctx, v.TitleID)
 	for _, f := range notes {
 		if len(f.SlotIDs) > 0 || f.Protected {
@@ -688,7 +687,7 @@ func (s *Service) linkFoundMovie(ctx context.Context, lf mediafiles.LibraryFolde
 		}
 		// A file a person set to Leave alone is not tried again.
 		if f.LeftoverDismissed {
-			leftAlone = true
+			alone = append(alone, f)
 			continue
 		}
 		rel := strings.TrimPrefix(f.RelativePath, v.FolderName+"/")
@@ -723,8 +722,15 @@ func (s *Service) linkFoundMovie(ctx context.Context, lf mediafiles.LibraryFolde
 		return nil
 	}
 	// One part of a split movie is no whole movie, also when a person set
-	// its other part to Leave alone: the folder on disk still holds both.
-	if leftAlone && s.SplitCopy(ctx, v.TitleID, v.ID, only[0].RelativePath) {
+	// its other part to Leave alone: the folder on disk still holds both. A
+	// part noticed only now sends the movie to Review, as both would have.
+	// With part names this asks the metadata server at each scan.
+	if len(alone) > 0 && s.maybeSplitCopy(ctx, v.TitleID, v.ID, only[0].RelativePath) {
+		if linked == 0 {
+			if err := s.holdSplitMovie(ctx, lf, v, slices.Concat(only, alone), by); err != nil {
+				return err
+			}
+		}
 		return s.markLeftovers(ctx, only, "movie_more_than_one")
 	}
 	_, err = s.adoptMovieCopy(ctx, v.TitleID, v.ID, CopyAdoption{RelativePath: only[0].RelativePath}, true, by)

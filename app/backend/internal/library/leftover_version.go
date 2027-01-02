@@ -84,7 +84,8 @@ func (s *Service) LeftoverVersion(ctx context.Context, titleID, fileID int64, la
 
 // linkLastCut links the one cut left on Version from when it has no copy,
 // not counting cuts set to Leave alone. One part of a split movie, its other
-// part left alone, is not linked.
+// part left alone, is not linked, nor is it while the metadata server cannot
+// tell.
 func (s *Service) linkLastCut(ctx context.Context, titleID int64, from mediafiles.Version, by domain.Actor) {
 	if mediafiles.VersionHasLinkedFile(ctx, s.Store.Read(), from.ID) {
 		return
@@ -95,7 +96,7 @@ func (s *Service) linkLastCut(ctx context.Context, titleID int64, from mediafile
 	}
 	all := len(notes)
 	notes = slices.DeleteFunc(notes, func(f mediafiles.File) bool { return f.LeftoverDismissed })
-	if len(notes) != 1 || len(notes) < all && s.SplitCopy(ctx, titleID, from.ID, notes[0].RelativePath) {
+	if len(notes) != 1 || len(notes) < all && s.maybeSplitCopy(ctx, titleID, from.ID, notes[0].RelativePath) {
 		return
 	}
 	_, _ = s.adoptMovieCopy(ctx, titleID, from.ID, CopyAdoption{RelativePath: notes[0].RelativePath}, true, by)

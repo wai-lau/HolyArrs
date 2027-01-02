@@ -136,6 +136,21 @@ func (s *Service) adoptedBefore(ctx context.Context, lf mediafiles.LibraryFolder
 // for the movie Version versionID, is only one part of the movie, so another
 // app's record of it does not make it the whole movie.
 func (s *Service) SplitCopy(ctx context.Context, titleID, versionID int64, rel string) bool {
+	return s.splitCopy(ctx, s.Metadata, titleID, versionID, rel)
+}
+
+// maybeSplitCopy is SplitCopy where linking the video would make it the
+// whole movie: a failed metadata search counts as split here, so the video
+// stays a note until a later scan gets an answer.
+func (s *Service) maybeSplitCopy(ctx context.Context, titleID, versionID int64, rel string) bool {
+	if s.Metadata == nil {
+		return s.splitCopy(ctx, nil, titleID, versionID, rel)
+	}
+	md := &searchFailed{Provider: s.Metadata}
+	return s.splitCopy(ctx, md, titleID, versionID, rel) || md.failed
+}
+
+func (s *Service) splitCopy(ctx context.Context, md metadata.Provider, titleID, versionID int64, rel string) bool {
 	v, err := versionOf(ctx, s.Store.Read(), titleID, versionID)
 	if err != nil || v.FolderName == "" {
 		return false
@@ -144,8 +159,20 @@ func (s *Service) SplitCopy(ctx context.Context, titleID, versionID int64, rel s
 	if database.Get(ctx, s.Store.Read(), "library_folders", v.LibraryFolderID, &lf) != nil {
 		return false
 	}
-	n, _ := splitOnDisk(ctx, s.Metadata, lf.Path, v.FolderName, rel, s.runtimeOf(ctx, titleID), s.namesOf(ctx, titleID)...)
+	n, _ := splitOnDisk(ctx, md, lf.Path, v.FolderName, rel, s.runtimeOf(ctx, titleID), s.namesOf(ctx, titleID)...)
 	return n > 0
+}
+
+// searchFailed is a metadata provider that notes a movie search that failed.
+type searchFailed struct {
+	metadata.Provider
+	failed bool
+}
+
+func (p *searchFailed) Search(ctx context.Context, query string, year int) ([]metadata.Movie, error) {
+	found, err := p.Provider.Search(ctx, query, year)
+	p.failed = p.failed || err != nil
+	return found, err
 }
 
 // holdIfSplit takes the biggest video out of a new movie's File when it is
