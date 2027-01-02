@@ -1372,6 +1372,7 @@ max_inactive_seeding_time
 max_inactive_seeding_time_enabled
 max_rating
 max_ratio
+max_ratio_act
 max_ratio_enabled
 max_rps
 max_s
@@ -1432,6 +1433,7 @@ min_points
 min_rating
 min_s
 min_score
+min_seed_count_enabled
 min_seeders
 min_upgrade_score
 mine

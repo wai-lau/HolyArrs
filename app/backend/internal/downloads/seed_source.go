@@ -195,15 +195,7 @@ func qbitLimitMet(j Job, g *qbitGlobalLimits, now time.Time) (met, ok bool) {
 	if j.Limits == nil || g == nil {
 		return false, false
 	}
-	pick := func(own float64, global float64) float64 {
-		if own == -2 {
-			return global
-		}
-		return own
-	}
-	ratio := pick(j.Limits.Ratio, g.ratio)
-	seed := pick(float64(j.Limits.SeedingMinutes), float64(g.seedMin))
-	idle := pick(float64(j.Limits.InactiveMinutes), float64(g.idleMin))
+	ratio, seed, idle := effectiveLimits(j, g)
 	if ratio >= 0 && j.Ratio >= ratio {
 		return true, true
 	}
@@ -219,6 +211,20 @@ func qbitLimitMet(j Job, g *qbitGlobalLimits, now time.Time) (met, ok bool) {
 		}
 	}
 	return false, true
+}
+
+// effectiveLimits are the ratio, seeding minutes and inactive minutes that
+// hold for the torrent j: its own, or qBittorrent's where it has none (-2).
+// Below 0 is off. j.Limits must be set.
+func effectiveLimits(j Job, g *qbitGlobalLimits) (ratio, seed, idle float64) {
+	pick := func(own float64, global float64) float64 {
+		if own == -2 {
+			return global
+		}
+		return own
+	}
+	return pick(j.Limits.Ratio, g.ratio), pick(float64(j.Limits.SeedingMinutes), float64(g.seedMin)),
+		pick(float64(j.Limits.InactiveMinutes), float64(g.idleMin))
 }
 
 // The real qBittorrent and Transmission clients take the goal.

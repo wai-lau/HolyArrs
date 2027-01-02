@@ -54,6 +54,11 @@ type fakeQbit struct {
 	prioWait func()
 	// prefs answers app/preferences; nil answers 404.
 	prefs map[string]any
+	// startFails makes that many torrents/start calls answer 500 (step
+	// "start! <hash>"); noStart answers 404 to them, as qBittorrent 4 does,
+	// which has torrents/resume instead.
+	startFails int
+	noStart    bool
 }
 
 func (f *fakeQbit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -157,7 +162,23 @@ func (f *fakeQbit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewEncoder(w).Encode(f.prefs)
 	case "/api/v2/torrents/start":
+		if f.noStart {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if f.startFails > 0 {
+			f.startFails--
+			f.steps = append(f.steps, "start! "+r.PostForm.Get("hashes"))
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 		f.steps = append(f.steps, "start "+r.PostForm.Get("hashes"))
+	case "/api/v2/torrents/resume":
+		if !f.noStart {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		f.steps = append(f.steps, "resume "+r.PostForm.Get("hashes"))
 	case "/api/v2/torrents/stop":
 		f.steps = append(f.steps, "stop "+r.PostForm.Get("hashes"))
 	case "/api/v2/torrents/setCategory":

@@ -107,6 +107,9 @@ type Job struct {
 	Limits *ShareLimits
 	// qBittorrent can override the action or mode without changing a numeric limit.
 	customShareRule bool
+	// shareMode is qBittorrent's own limits mode for the torrent: Default,
+	// MatchAny or MatchAll, empty when not reported.
+	shareMode string
 	// DoneAt is unix seconds when the torrent finished, 0 if not yet. QueuePos is its place in the client queue, 0 if not queued.
 	// Tracker is the host it works with now, empty if none.
 	DoneAt   int64
