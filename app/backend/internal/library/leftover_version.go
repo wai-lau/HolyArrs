@@ -24,7 +24,8 @@ var ErrNotACut = errors.New("only a leftover movie video in this movie's folder 
 // two cuts kept in one folder, as Jellyfin reads them. The new Version
 // shares the folder; both then own only their own file. Nothing on disk
 // moves. When the Version the file was left on has no copy and exactly one
-// other cut is left, that cut is linked to it, so one click settles both.
+// other cut is left, not counting cuts set to Leave alone, that cut is linked
+// to it, so one click settles both.
 func (s *Service) LeftoverVersion(ctx context.Context, titleID, fileID int64, label string, by domain.Actor) (mediafiles.Version, error) {
 	var v mediafiles.Version
 	var t mediafiles.Title
@@ -81,14 +82,20 @@ func (s *Service) LeftoverVersion(ctx context.Context, titleID, fileID int64, la
 	return v, nil
 }
 
-// linkLastCut links the one cut left on Version from when it has no copy.
+// linkLastCut links the one cut left on Version from when it has no copy,
+// not counting cuts set to Leave alone. One part of a split movie, its other
+// part left alone, is not linked.
 func (s *Service) linkLastCut(ctx context.Context, titleID int64, from mediafiles.Version, by domain.Actor) {
 	if mediafiles.VersionHasLinkedFile(ctx, s.Store.Read(), from.ID) {
 		return
 	}
 	notes, err := mediafiles.MoreThanOneNotes(ctx, s.Store.Read(), from.ID)
+	if err != nil {
+		return
+	}
+	all := len(notes)
 	notes = slices.DeleteFunc(notes, func(f mediafiles.File) bool { return f.LeftoverDismissed })
-	if err != nil || len(notes) != 1 {
+	if len(notes) != 1 || len(notes) < all && s.SplitCopy(ctx, titleID, from.ID, notes[0].RelativePath) {
 		return
 	}
 	_, _ = s.adoptMovieCopy(ctx, titleID, from.ID, CopyAdoption{RelativePath: notes[0].RelativePath}, true, by)

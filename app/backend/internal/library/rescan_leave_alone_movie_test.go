@@ -5,9 +5,13 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/HolyArrs/holyarrs/app/backend/internal/core/database"
 	domain "github.com/HolyArrs/holyarrs/app/backend/internal/core/model"
+	"github.com/HolyArrs/holyarrs/app/backend/internal/mediafiles"
 )
 
 // leftAloneMovieNote is a movie whose found file was set to Leave alone while
@@ -102,6 +106,85 @@ func TestLeftoverVersionLeavesTheOtherCutLeftAlone(t *testing.T) {
 			if sl.FileID != nil && *sl.FileID == intl.FileID {
 				t.Fatalf("%s: the cut left alone was linked", when)
 			}
+		}
+	}
+}
+
+// One part of a split movie left alone does not make the other part the
+// whole movie: it stays a note and the movie waits in Review.
+func TestRescanLeavesAPartBesideOneLeftAlone(t *testing.T) {
+	for _, gone := range []string{"Heat.1995.cd1.avi", "Heat.1995.cd2.avi"} {
+		t.Run(gone, func(t *testing.T) {
+			s := open(t)
+			ctx := context.Background()
+			lf := addFolder(t, s)
+			for i, f := range []string{"Heat.1995.cd1.avi", "Heat.1995.cd2.avi"} {
+				writeFile(t, filepath.Join(lf.Path, "Heat (1995)", f), strings.Repeat("x", 100-i))
+			}
+			svc := &Service{Store: s, Metadata: splitTMDB, Now: func() time.Time { return now }}
+			res, err := svc.Adopt(ctx, lf.ID, []AdoptChoice{{Folder: "Heat (1995)", TMDB: "949"}}, domain.System)
+			if err != nil || res[0].Error != "" {
+				t.Fatalf("adopt %+v %v", res, err)
+			}
+			id := res[0].TitleID
+			if _, err := svc.Rescan(ctx, domain.System); err != nil {
+				t.Fatal(err)
+			}
+			needsParts(t, s, id, 2)
+			notes, err := database.Select[mediafiles.File](ctx, s.Read(), "files", "origin = 'found' AND relative_path = ?", "Heat (1995)/"+gone)
+			if err != nil || len(notes) != 1 {
+				t.Fatalf("note %+v %v", notes, err)
+			}
+			if err := svc.DismissLeftover(ctx, id, notes[0].ID, true); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := svc.Rescan(ctx, domain.System); err != nil {
+				t.Fatal(err)
+			}
+			needsParts(t, s, id, 2)
+		})
+	}
+}
+
+// A cut made its own Version beside a split movie, one part of it left alone,
+// does not link the other part as the last cut.
+func TestLeftoverVersionLeavesAPartBesideOneLeftAlone(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	lf := addFolder(t, s)
+	for f, size := range map[string]int{"Heat.1995.cd1.avi": 100, "Heat.1995.cd2.avi": 99, "Heat.1995.Extended.Cut.avi": 50} {
+		writeFile(t, filepath.Join(lf.Path, "Heat (1995)", f), strings.Repeat("x", size))
+	}
+	svc := &Service{Store: s, Metadata: splitTMDB, Now: func() time.Time { return now }}
+	res, err := svc.Adopt(ctx, lf.ID, []AdoptChoice{{Folder: "Heat (1995)", TMDB: "949"}}, domain.System)
+	if err != nil || res[0].Error != "" {
+		t.Fatalf("adopt %+v %v", res, err)
+	}
+	id := res[0].TitleID
+	if _, err := svc.Rescan(ctx, domain.System); err != nil {
+		t.Fatal(err)
+	}
+	needsParts(t, s, id, 2)
+	note := func(name string) int64 {
+		t.Helper()
+		notes, err := database.Select[mediafiles.File](ctx, s.Read(), "files", "origin = 'found' AND relative_path = ?", "Heat (1995)/"+name)
+		if err != nil || len(notes) != 1 {
+			t.Fatalf("%s: note %+v %v", name, notes, err)
+		}
+		return notes[0].ID
+	}
+	if err := svc.DismissLeftover(ctx, id, note("Heat.1995.cd2.avi"), true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.LeftoverVersion(ctx, id, note("Heat.1995.Extended.Cut.avi"), "", domain.System); err != nil {
+		t.Fatal(err)
+	}
+	for _, when := range []string{"made a Version", "scanned"} {
+		if got := linkedFiles(t, s, id); len(got) != 1 || got[0] != "Heat (1995)/Heat.1995.Extended.Cut.avi" {
+			t.Fatalf("%s: linked %v, want only the cut", when, got)
+		}
+		if _, err := svc.Rescan(ctx, domain.System); err != nil {
+			t.Fatal(err)
 		}
 	}
 }
