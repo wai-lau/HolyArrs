@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	domain "github.com/HolyArrs/holyarrs/app/backend/internal/core/model"
@@ -86,6 +87,7 @@ func (s *Service) linkLastCut(ctx context.Context, titleID int64, from mediafile
 		return
 	}
 	notes, err := mediafiles.MoreThanOneNotes(ctx, s.Store.Read(), from.ID)
+	notes = slices.DeleteFunc(notes, func(f mediafiles.File) bool { return f.LeftoverDismissed })
 	if err != nil || len(notes) != 1 {
 		return
 	}

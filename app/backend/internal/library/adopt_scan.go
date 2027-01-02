@@ -667,10 +667,11 @@ func (s *Service) recordFound(ctx context.Context, lf mediafiles.LibraryFolder, 
 	return n, nil
 }
 
-// linkFoundMovie links the one found video, extras aside, in a movie Version's folder to
+// linkFoundMovie links the one found video in a movie Version's folder to
 // its slot when the slot has no file and no running download, as Radarr does
 // with a file another app placed: once the file is there the movie is no
-// longer wanted. A file that does not fit (edition, audio) stays a note.
+// longer wanted. Extras and files set to Leave alone are not counted. A file
+// that does not fit (edition, audio) stays a note.
 func (s *Service) linkFoundMovie(ctx context.Context, lf mediafiles.LibraryFolder, v mediafiles.Version, by domain.Actor) error {
 	notes, err := database.Select[mediafiles.File](ctx, s.Store.Read(), "files", "version_id = ? AND origin = 'found' AND state = 'present'", v.ID)
 	if err != nil || len(notes) == 0 {
@@ -681,7 +682,8 @@ func (s *Service) linkFoundMovie(ctx context.Context, lf mediafiles.LibraryFolde
 	var only, extras, parts []mediafiles.File
 	names, minutes := s.namesAndMinutes(ctx, v.TitleID)
 	for _, f := range notes {
-		if len(f.SlotIDs) > 0 || f.Protected {
+		// A file a person set to Leave alone is not tried again.
+		if len(f.SlotIDs) > 0 || f.Protected || f.LeftoverDismissed {
 			continue
 		}
 		rel := strings.TrimPrefix(f.RelativePath, v.FolderName+"/")
