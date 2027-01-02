@@ -162,7 +162,7 @@ func mapEpisodeFiles(vids []library.AdoptVideo, sh metadata.Show, order string, 
 		var m fileMatch
 		p := mediafiles.ParseForShow(path.Base(v.Path), releasename.Hints{Size: v.Size}, ref, nil, order, x.refs, by)
 		switch {
-		case v.Extra:
+		case v.Extra && (!p.IsShow() || mediafiles.IsPack(p)):
 			m.why = whyExtra
 		case !p.IsShow():
 			m.why = "the file name gives no episode numbers"
@@ -170,6 +170,9 @@ func mapEpisodeFiles(vids []library.AdoptVideo, sh metadata.Show, order string, 
 			m.why = "the file name names whole seasons, not episodes"
 		default:
 			m = x.matchFile(p, path.Base(v.Path), order)
+		}
+		if v.Extra {
+			m = x.leaveExtra(m, sh, v.Path, dir)
 		}
 		m = x.leaveBonus(m, sh, v.Path, dir)
 		out = append(out, library.AdoptEpisodeFile{Path: v.Path, Size: v.Size, Episodes: []string{}})

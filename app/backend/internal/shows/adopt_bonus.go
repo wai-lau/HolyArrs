@@ -58,7 +58,7 @@ const seasonsDiffer = "seasons_differ"
 // leftoverReason is the app's key for why a found file fills no episode; slots counts its episodes' Slots.
 func leftoverReason(af library.AdoptEpisodeFile, slots int) string {
 	switch {
-	case af.Why == importer.BonusNote || strings.Contains(af.Why, whyExtra):
+	case af.Why == importer.BonusNote || af.Why == whyExtra:
 		return "extra"
 	case len(af.Keys) > 0 && slots == len(af.Keys):
 		return "episode_has_file"

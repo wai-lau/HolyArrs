@@ -93,7 +93,7 @@ New titles and second copies on that quality go there, whether you add them by h
 
 ## Extras in a show folder
 
-A show scan never takes a video for an episode when it sits in a folder with one of these names, in the show's folder or inside a season folder: `extras`, `extra`, `bonus`, `bonus features`, `making of`, `behind the scenes`, `deleted scenes`, `featurettes`, `featurette`, `special features`, `trailers`, `trailer`, `interviews`, `interview`, `scenes`, `shorts`, `other` and `others`. Capitals do not matter, and dots, dashes and underscores count as spaces. So a featurette like `Extras/S01 - Inside Episode 1.mkv` is not taken for episode 1.
+A show scan doesn't take a short video for an episode when it sits in a folder with one of these names, in the show's folder or inside a season folder: `extras`, `extra`, `bonus`, `bonus features`, `making of`, `behind the scenes`, `deleted scenes`, `featurettes`, `featurette`, `special features`, `trailers`, `trailer`, `interviews`, `interview`, `scenes`, `shorts`, `other` and `others`. Capitals do not matter, and dots, dashes and underscores count as spaces. So a featurette like `Extras/S01 - Inside Episode 1.mkv` is not taken for episode 1. A full-length episode there is still taken. The scan judges the length as it does for a [trailer's name](../shows/organise.md#leftover-files).
 
 These videos show under **Leftover files** as extras, as a movie's trailers do, and you can still match one to an episode by hand. They don't stop automatic search from looking for the episode they are named after. One that an episode already uses as its file stays linked.
 

@@ -171,13 +171,15 @@ func TestShowExtraPlacedByOldEpisodes(t *testing.T) {
 
 // A show whose seasons the old app numbers otherwise waits for the person to
 // place its files, but its extras do not wait: no numbers place them, so
-// they hold no episode back from search.
+// they hold no episode back from search. A short video named as a bonus
+// video is such an extra too, wherever it sits.
 func TestShowExtraWithSeasonsDiffer(t *testing.T) {
 	svc, s, _, _ := addShowService(t)
 	ctx := context.Background()
 	lf := addShowFolder(t, s)
-	const extra, episode = "Lab Show (2025)/Extras/S01 - Inside Episode 1.mkv", "Lab Show (2025)/Season 1/Lab.Show.S01E02.mkv"
-	for _, rel := range []string{extra, episode} {
+	const episode = "Lab Show (2025)/Season 1/Lab.Show.S01E02.mkv"
+	extras := []string{"Lab Show (2025)/Extras/S01 - Inside Episode 1.mkv", "Lab Show (2025)/Season 1/Lab.Show.S01E01.Trailer.mkv"}
+	for _, rel := range append([]string{episode}, extras...) {
 		writeFile(t, filepath.Join(lf.Path, filepath.FromSlash(rel)), "e")
 	}
 	res, err := svc.Adopt(ctx, lf.ID, []library.AdoptChoice{{Folder: "Lab Show (2025)", ID: "tmdb:100", SeasonsDiffer: true}}, domain.System)
@@ -185,8 +187,10 @@ func TestShowExtraWithSeasonsDiffer(t *testing.T) {
 		t.Fatalf("adopt %+v %v", res, err)
 	}
 	for range 2 { // the add, then a rescan
-		if r := reasonOf(t, s, extra); r != "extra" {
-			t.Errorf("the extra has the reason %q", r)
+		for _, extra := range extras {
+			if r := reasonOf(t, s, extra); r != "extra" {
+				t.Errorf("%s has the reason %q", extra, r)
+			}
 		}
 		if r := reasonOf(t, s, episode); r != seasonsDiffer {
 			t.Errorf("the episode has the reason %q", r)

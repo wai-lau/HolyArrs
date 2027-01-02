@@ -17,10 +17,10 @@ import (
 )
 
 // A featurette named for an episode, in the show's or a season's extras
-// folder, is never that episode's file: it is noted as an extra, which holds
-// no episode back from search.
+// folder, is not that episode's file when it can be a clip: it is noted as
+// an extra, which holds no episode back from search.
 func TestShowExtrasAreNotEpisodes(t *testing.T) {
-	for _, extra := range []string{"Extras/S01 - Inside Episode 1.mkv", "Behind.The.Scenes/S01 - Inside Episode 1.mkv", "Season 1/Featurettes/Lab.Show.S01E01.Making.Of.mkv"} {
+	for _, extra := range []string{"Extras/S01 - Inside Episode 1.mkv", "Behind.The.Scenes/S01 - Inside Episode 1.mkv", "Season 1/Featurettes/Lab.Show.S01E01.Making.Of.mkv", "Season 1/Trailers/Lab.Show.S01E01.1080p.WEB.mkv"} {
 		t.Run(extra, func(t *testing.T) {
 			svc, s, _, _ := addShowService(t)
 			ctx := context.Background()
@@ -58,6 +58,48 @@ func TestShowExtrasAreNotEpisodes(t *testing.T) {
 				t.Errorf("shows with leftovers %+v %v", ls, err)
 			}
 		})
+	}
+}
+
+// A full-length episode in an extras folder is still that episode, when the
+// show is added and at a rescan: only a video that can be a clip is an extra
+// there, as with a bonus video's name.
+func TestShowFullLengthEpisodeInExtrasFolder(t *testing.T) {
+	for _, rel := range []string{"Season 1/Trailers/Lab.Show.S01E01.1080p.WEB.mkv", "Other/Lab.Show.S01E01.1080p.WEB.mkv"} {
+		for _, when := range []string{"add", "rescan"} {
+			t.Run(when+" "+rel, func(t *testing.T) {
+				svc, s, _, _ := addShowService(t)
+				ctx := context.Background()
+				lf := addShowFolder(t, s)
+				show := filepath.Join(lf.Path, "Lab Show (2025)")
+				writeFile(t, filepath.Join(show, "Season 1", "Lab.Show.S01E02.mkv"), "two")
+				full := filepath.Join(show, filepath.FromSlash(rel))
+				put := func() {
+					writeFile(t, full, "e")
+					if err := os.Truncate(full, mediafiles.SampleBelow); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if when == "add" {
+					put()
+				}
+				res, err := svc.Adopt(ctx, lf.ID, []library.AdoptChoice{{Folder: "Lab Show (2025)", ID: "tmdb:100"}}, domain.System)
+				if err != nil || res[0].Error != "" {
+					t.Fatalf("adopt %+v %v", res, err)
+				}
+				if when == "rescan" {
+					put()
+					for range 2 {
+						if _, err := svc.Rescan(ctx, domain.System); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+				if got := linked(t, s, res[0].TitleID, "S01E01"); got != filepath.Base(full) {
+					t.Errorf("S01E01 linked to %q", got)
+				}
+			})
+		}
 	}
 }
 
@@ -349,12 +391,12 @@ func TestShowLinkedExtraStays(t *testing.T) {
 	}
 }
 
-// whyOf is why the plan leaves the video at rel (inside the show folder)
-// alone, or "" when it is not in files.
 // extraWhy is why a scan leaves a video in an extras folder out of the
 // episodes.
 const extraWhy = "it is in an extras folder"
 
+// whyOf is why the plan leaves the video at rel (inside the show folder)
+// alone, or "" when it is not in files.
 func whyOf(files []library.AdoptEpisodeFile, rel string) string {
 	for _, f := range files {
 		if strings.HasSuffix(f.Path, "/"+rel) {

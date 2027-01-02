@@ -219,10 +219,10 @@ func BonusByName(season int, unnamed bool, minutes int) bool {
 }
 
 // BonusVideo is the rule of noteBonus for a folder scan. The file is in the
-// Library already, so it is left out only when it can be a clip, see mayBeClip.
+// Library already, so it is left out only when it can be a clip, see MayBeClip.
 // The names are looked at only for a file with such a word.
 func BonusVideo(path string, names []string, minutes int) bool {
-	return BonusWord(path) && bonusName(withoutExtraGroup(path), slices.Clone(names)) && mayBeClip(path, minutes)
+	return BonusWord(path) && bonusName(withoutExtraGroup(path), slices.Clone(names)) && MayBeClip(path, minutes)
 }
 
 // BonusWord says a file's name has a word of a bonus video at all.
@@ -233,10 +233,10 @@ func BonusWord(path string) bool { return bonusName(withoutExtraGroup(path), nil
 // of a five-minute show often play a little under five.
 const clipBelow = 4 * time.Minute
 
-// mayBeClip judges a file by its own length: against two thirds of the running
+// MayBeClip judges a file by its own length: against two thirds of the running
 // time, or clipBelow when none is known. Its size decides only when the length
 // cannot be read.
-func mayBeClip(path string, minutes int) bool {
+func MayBeClip(path string, minutes int) bool {
 	if info, err := mediafiles.Inspect(path); err == nil && info.Duration > 0 {
 		if minutes > 0 {
 			return info.Duration < time.Duration(minutes)*time.Minute*2/3
