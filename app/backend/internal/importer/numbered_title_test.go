@@ -64,3 +64,46 @@ func TestPlanEpisodesSeasonBeforeNumber(t *testing.T) {
 		}
 	}
 }
+
+// A single file named with a running number takes its episode from the
+// grabbed release when that names one: "Copper Valley 05 - Name" of
+// S02E05 is not the first season's fifth episode.
+func TestPlanEpisodesNumberedSingleFile(t *testing.T) {
+	tgt := ShowTarget{LibraryPath: "/lib", FolderName: "Copper Valley", Order: mediafiles.OrderAired, Show: mediafiles.TitleRef{ID: 1, Name: "Copper Valley"},
+		ReleaseName: "Copper.Valley.S02E05.1080p.WEB-DL-GRP",
+		Episodes: []Episode{
+			{Ref: mediafiles.EpisodeRef{ItemID: 5, Season: 1, Episode: 5, Absolute: 5, Name: "The Start"}, SlotID: 5, Wanted: true},
+			{Ref: mediafiles.EpisodeRef{ItemID: 25, Season: 2, Episode: 5, Absolute: 15, Name: "The Arrival"}, SlotID: 25, Wanted: true},
+		}}
+	for _, name := range []string{"Copper Valley 05 - The Arrival.mkv", "Copper Valley 05 - Night Falls.mkv"} {
+		steps := PlanEpisodes([]Candidate{{Path: "/dl/x/" + name, Size: 1 << 30}}, tgt)
+		if len(steps) != 1 || steps[0].Method != "hardlink" || !slices.Equal(steps[0].TargetSlotIDs, []int64{25}) {
+			t.Errorf("%s: steps %+v, want a hardlink to S02E05", name, steps)
+		}
+	}
+}
+
+// In a pack, a file in another season's folder is not read by its running
+// number: "Season 2/Copper Valley 05 - Name" is no first-season episode.
+func TestPlanEpisodesNumberedInSeasonFolder(t *testing.T) {
+	tgt := ShowTarget{LibraryPath: "/lib", FolderName: "Copper Valley", Order: mediafiles.OrderAired, Show: mediafiles.TitleRef{ID: 1, Name: "Copper Valley"},
+		ReleaseName: "Copper.Valley.S01-S02.1080p.WEB-DL-GRP",
+		Episodes: []Episode{
+			{Ref: mediafiles.EpisodeRef{ItemID: 5, Season: 1, Episode: 5, Absolute: 5, Name: "The Start"}, SlotID: 5, Wanted: true},
+			{Ref: mediafiles.EpisodeRef{ItemID: 25, Season: 2, Episode: 5, Absolute: 15, Name: "The Arrival"}, SlotID: 25, Wanted: true},
+		}}
+	first, second := "/dl/x/Season 1/Copper Valley 05 - The Start.mkv", "/dl/x/Season 2/Copper Valley 05 - Night Falls.mkv"
+	steps := PlanEpisodes([]Candidate{{Path: first, Size: 1 << 30}, {Path: second, Size: 2 << 30}}, tgt)
+	for _, s := range steps {
+		switch s.SourceFile {
+		case first:
+			if s.Method != "hardlink" || !slices.Equal(s.TargetSlotIDs, []int64{5}) {
+				t.Errorf("season 1 file: %+v, want a hardlink to S01E05", s)
+			}
+		case second:
+			if slices.Contains(s.TargetSlotIDs, 5) {
+				t.Errorf("season 2 file went to S01E05: %+v", s)
+			}
+		}
+	}
+}

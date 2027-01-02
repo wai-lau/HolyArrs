@@ -377,9 +377,11 @@ func PlanEpisodes(cands []Candidate, t ShowTarget) []mediafiles.PlanStep {
 		named := filepath.Base(c.Path)
 		p := t.parse(named, c.Size, refs)
 		sample := isSample(c.Path, p, names...)
-		if videos == 1 && videoExt[ext] && !p.IsShow() && !sample && !extraName(c.Path) {
+		if videos == 1 && videoExt[ext] && (!p.IsShow() || numberedOnly(p)) && !sample && !extraName(c.Path) {
 			// Usenet posts often hide the file name; the job folder or the
 			// grabbed release still names the episode, so read it from there.
+			// So it does for a file named only with a running number after
+			// the show's name ("Show 05 - Name"): the grab may be S02E05.
 			for _, alt := range []string{t.ReleaseName, filepath.Base(filepath.Dir(c.Path))} {
 				if ap := t.parse(alt, c.Size, refs); alt != "" && ap.IsShow() && !mediafiles.IsPack(ap) {
 					p, named, sample = ap, alt, isSample(alt+ext, ap, names...)
@@ -430,6 +432,12 @@ func PlanEpisodes(cands []Candidate, t ShowTarget) []mediafiles.PlanStep {
 				break
 			}
 			found, _, why := mediafiles.MatchRun(p, t.Order, refs)
+			fs := folderSeason(c.Path)
+			if fs > 0 && numberedOnly(p) && slices.ContainsFunc(found, func(e mediafiles.EpisodeRef) bool { return e.Season != fs }) {
+				// "Season 2/Show 05 - Name" numbers the season's own episodes.
+				s.Method, s.Why = "skip", []string{fmt.Sprintf("its running number names an episode outside its season %d folder; left alone", fs)}
+				break
+			}
 			aliased[len(steps)] = mediafiles.ByAlias(p, found)
 			var eps, want []Episode
 			for _, f := range found {
@@ -555,3 +563,19 @@ type showSlot struct {
 }
 
 var showImportEntered func(id int64)
+
+// numberedOnly says the file name gives only a running number right after the
+// show's name ("Show 05 - Name"), which may count the episodes of one season.
+func numberedOnly(p releasename.Result) bool {
+	return p.Show != nil && p.Show.Numbered != ""
+}
+
+// folderSeason is the season the folder holding path names ("Season 2",
+// "Show.S02.1080p.WEB"), 0 when it names none or several.
+func folderSeason(path string) int {
+	p := releasename.Parse(filepath.Base(filepath.Dir(path)), releasename.Hints{Show: true})
+	if p.Kind.Value != releasename.KindSeasonPack || p.Show == nil || len(p.Show.Seasons) != 1 {
+		return 0
+	}
+	return p.Show.Seasons[0]
+}

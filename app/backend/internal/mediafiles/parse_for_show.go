@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/HolyArrs/holyarrs/app/backend/internal/core/releasename"
 )
@@ -121,9 +122,8 @@ func readForShow(name string, h releasename.Hints, show TitleRef, others []Title
 	name = dropFileNumber(name, h, show, others, order, eps)
 	r := showReading{plain: releasename.Parse(name, h)}
 	if ownNumber(r.plain, show) {
-		bare := h // "Agent 007 - The Mission" of the show Agent 007: no episode number
-		bare.Show = false
-		r.plain = releasename.Parse(name, bare)
+		h.NumberInName = true // "Agent 007 - The Mission" of the show Agent 007: no episode number
+		r.plain = releasename.Parse(name, h)
 	}
 	r.plain.Original = file
 	if !show.hasSeasonNames() || r.plain.Kind.Value == releasename.KindDaily || MatchTitle(r.plain, others).Title != nil {
@@ -305,8 +305,21 @@ func runningNumbers(nums []int, eps []EpisodeRef) []EpisodeRef {
 }
 
 // ownNumber says whether the running number right after the title, as
-// written, ends one of the show's own names ("Agent 007 - The Mission", title
-// "Agent", number 007), and so is no episode's. "Show - 02" is not read so.
+// written, is part of one of the show's own names ("Agent 007 - The Mission",
+// title "Agent", number 007), and so is no episode's. The name may end there
+// or go on ("Agent 007: The Return"). "Show - 02" is not read so.
 func ownNumber(p releasename.Result, show TitleRef) bool {
-	return p.Show != nil && p.Show.Numbered != "" && nameMatch(&show, releasename.CleanName(p.Title.Value)+" "+p.Show.Numbered)
+	if p.Show == nil || p.Show.Numbered == "" {
+		return false
+	}
+	head := releasename.CleanName(p.Title.Value) + " " + p.Show.Numbered
+	if nameMatch(&show, head) {
+		return true
+	}
+	for _, n := range append([]string{show.Name}, show.Aliases...) {
+		if slices.ContainsFunc(releasename.NameForms(n), func(f string) bool { return strings.HasPrefix(f, head+" ") }) {
+			return true
+		}
+	}
+	return false
 }

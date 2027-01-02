@@ -164,3 +164,26 @@ func TestNumberedTitleTags(t *testing.T) {
 		}
 	}
 }
+
+// A show's name may end in a bare number: only a two-digit number after one
+// is a season's episode ("Copper Valley 2 05 - Name"), so "Copper 5 012 -
+// Name" is running number 12 of "Copper 5".
+func TestNumberedTitleAfterNameNumber(t *testing.T) {
+	p := Parse("Copper 5 012 - The Arrival.mkv", Hints{Show: true})
+	if p.Show == nil || !slices.Equal(p.Show.Absolute, []int{12}) || p.Title.Value != "Copper 5" {
+		t.Errorf("title %q show %+v, want running number 12 of Copper 5", p.Title.Value, p.Show)
+	}
+}
+
+// NumberInName reads the padded number as part of the show's name and
+// nothing else differently: "Part 1" is still the first episode.
+func TestNumberInNameHint(t *testing.T) {
+	name := "Agent 007 - The Mission, Part 1 1080p.mkv"
+	p := Parse(name, Hints{Show: true, NumberInName: true})
+	if p.Show == nil || !slices.Equal(p.Show.Episodes, []int{1}) || len(p.Show.Absolute) > 0 {
+		t.Errorf("show %+v, want episode 1", p.Show)
+	}
+	if p := Parse("Agent 007 - The Mission.mkv", Hints{Show: true, NumberInName: true}); p.IsShow() {
+		t.Errorf("show %+v, want no episode", p.Show)
+	}
+}

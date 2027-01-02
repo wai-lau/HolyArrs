@@ -174,6 +174,10 @@ type Hints struct {
 	// Show says the name is judged for a show search: a bare "- 12" is then
 	// a running number and "Part 2" before tags a mini-series part.
 	Show bool
+	// NumberInName says a padded number right after the title ends the
+	// show's own name ("Agent 007 - The Mission"), so it is no running
+	// number; the rest reads as for Show.
+	NumberInName bool
 	// Music says the name is judged for an album search: it is read as
 	// "Artist - Album (Year) [tags]" or a scene music name.
 	Music bool
@@ -470,7 +474,7 @@ func Parse(name string, h Hints) Result {
 		// not a group. One reader decides, so a new episode form needs no
 		// second pattern here.
 		if !compound && reNumNext.MatchString(after[0]) {
-			if _, _, end, ok := findShow(strings.ReplaceAll(s, "_", " "), false, h.Show, file); ok && end > i {
+			if _, _, end, ok := findShow(strings.ReplaceAll(s, "_", " "), false, h.Show, file, !h.NumberInName); ok && end > i {
 				compound = true
 			}
 		}
@@ -546,10 +550,10 @@ func Parse(name string, h Hints) Result {
 	sh, pre, kana, post, isShow, backwards := bracketTitleShow(body, lead != "", h.Show)
 	if !isShow && !backwards {
 		var start, end int
-		if sh, start, end, isShow = findShow(body, lead != "", h.Show, file); isShow {
+		if sh, start, end, isShow = findShow(body, lead != "", h.Show, file, !h.NumberInName); isShow {
 			pre, post = body[:start], body[end:]
 		} else if glued := spaceGluedNumber(body); dotted && h.Show && glued != body {
-			if sh, start, end, isShow = findShow(glued, true, true, file); isShow {
+			if sh, start, end, isShow = findShow(glued, true, true, file, !h.NumberInName); isShow {
 				pre, post = glued[:start], glued[end:]
 			}
 		}

@@ -22,6 +22,8 @@ func TestShowFolderNameReleaseDetails(t *testing.T) {
 		"Breaking Bad (2008)":                          {"Breaking Bad", 2008},
 		"Breaking Bad":                                 {"Breaking Bad", 0},
 		"9-1-1":                                        {"9-1-1", 0},
+		// A padded number then a dash is kept: it may be part of the name.
+		"Copper 009 - The Call": {"Copper 009 - The Call", 0},
 	} {
 		if n, y := showFolderName(in); n != want.name || y != want.year {
 			t.Errorf("%q -> %q %d, want %q %d", in, n, y, want.name, want.year)

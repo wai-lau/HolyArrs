@@ -48,3 +48,38 @@ func TestParseForLibraryOwnNumber(t *testing.T) {
 		t.Errorf("show Agent: title %q show %+v, want running number 7 of Agent", p.Title.Value, p.Show)
 	}
 }
+
+// A show whose name goes on after its padded number ("Copper 009: The Call")
+// keeps that number too, on import and in a search.
+func TestOwnNumberNameGoesOn(t *testing.T) {
+	show := TitleRef{ID: 1, Name: "Copper 009: The Call", Kind: "show"}
+	eps := []EpisodeRef{{ItemID: 9, Season: 1, Episode: 9, Absolute: 9}}
+	name := "[Grp] Copper 009 - The Call [1080p]"
+	if p := ParseForShow(name+".mkv", releasename.Hints{}, show, nil, OrderAired, eps, NumberingUnsure); p.Show != nil && len(p.Show.Absolute) > 0 {
+		t.Errorf("import: read as %+v, want no running number", p.Show)
+	}
+	if p := ParseForLibrary(name, releasename.Hints{Show: true}, []TitleRef{show}); p.Show != nil && len(p.Show.Absolute) > 0 {
+		t.Errorf("search: title %q show %+v, want no running number", p.Title.Value, p.Show)
+	}
+}
+
+// Only the padded number is read as part of the name: "Part 1" still gives
+// the first episode, as it does for any show.
+func TestOwnNumberKeepsPart(t *testing.T) {
+	show := TitleRef{ID: 1, Name: "Agent 007", Kind: "show"}
+	eps := []EpisodeRef{{ItemID: 1, Season: 1, Episode: 1, Absolute: 1}, {ItemID: 7, Season: 1, Episode: 7, Absolute: 7}}
+	p := ParseForShow("Agent 007 - The Mission, Part 1 1080p.mkv", releasename.Hints{}, show, nil, OrderAired, eps, NumberingUnsure)
+	if p.Show == nil || !slices.Equal(p.Show.Episodes, []int{1}) || len(p.Show.Absolute) > 0 {
+		t.Errorf("read as %+v, want episode 1", p.Show)
+	}
+}
+
+// A film whose name ends in the number is not a show: the number stays the
+// running number of the show named without it.
+func TestOwnNumberShowsOnly(t *testing.T) {
+	lib := []TitleRef{{ID: 1, Name: "Agent 007", Kind: "movie"}, {ID: 2, Name: "Agent", Kind: "show"}}
+	p := ParseForLibrary("Agent 007 - The Mission 1080p WEB-DL-GRP", releasename.Hints{Show: true}, lib)
+	if p.Show == nil || !slices.Equal(p.Show.Absolute, []int{7}) {
+		t.Errorf("show %+v, want running number 7 of Agent", p.Show)
+	}
+}

@@ -44,6 +44,11 @@ func showFolderNameRaw(s string) (string, int) {
 		return library.FolderName(s)
 	}
 	p := releasename.Parse(s, releasename.Hints{Show: true})
+	if p.Show != nil && p.Show.Numbered != "" {
+		// "Agent 007 - The Mission" may be the show's whole name: the padded
+		// number is no running number here, as no show is known yet.
+		p = releasename.Parse(s, releasename.Hints{Show: true, NumberInName: true})
+	}
 	if p.IsShow() && strings.TrimSpace(p.Title.Value) != "" {
 		return trimShowTail(p.Title.Value), p.Year.Value
 	}

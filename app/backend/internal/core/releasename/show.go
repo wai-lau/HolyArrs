@@ -265,9 +265,10 @@ func knownNext(rest string) bool {
 // findShow looks for episode numbers in a name (group and extensions
 // already taken off). It returns where the numbers start and end. anime
 // says the name began with a [group]; show says it is judged for a show;
-// file says it is a video file's.
-func findShow(s string, anime, show, file bool) (showHit, int, int, bool) {
-	h, start, end, ok := findNumbers(s, anime, show, file)
+// file says it is a video file's; numbered says a padded number right
+// after the title may be a running number (see numberedTitle).
+func findShow(s string, anime, show, file, numbered bool) (showHit, int, int, bool) {
+	h, start, end, ok := findNumbers(s, anime, show, file, numbered)
 	// "2. série S02E05": the title ends before the Czech season.
 	if _, from, _, cz := czechSeason(s); ok && cz && from < start {
 		start = from
@@ -293,7 +294,7 @@ func bareRange(s string) (numbers []int, start, end int) {
 	return span(a, b), m[0], m[5]
 }
 
-func findNumbers(s string, anime, show, file bool) (showHit, int, int, bool) {
+func findNumbers(s string, anime, show, file, numbered bool) (showHit, int, int, bool) {
 	if anime {
 		if sp, start, end := bareRange(s); sp != nil {
 			return showHit{kind: KindAbsolute, n: ShowNumbers{Absolute: sp}}, start, end, true
@@ -515,7 +516,7 @@ func findNumbers(s string, anime, show, file bool) (showHit, int, int, bool) {
 		}
 		return h, m[0], m[1], true
 	}
-	if h, start, end, ok := partNumber(s, show); ok {
+	if h, start, end, ok := partNumber(s, show, numbered); ok {
 		return h, start, end, true
 	}
 	return actNumber(s, anime && show)
