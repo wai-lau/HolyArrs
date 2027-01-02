@@ -52,6 +52,8 @@ type fakeQbit struct {
 	// prioWait, set before the test starts, runs before each filePrio call
 	// takes the lock, so a test can hold a call open.
 	prioWait func()
+	// prefs answers app/preferences; nil answers 404.
+	prefs map[string]any
 }
 
 func (f *fakeQbit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -148,6 +150,12 @@ func (f *fakeQbit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.added = append(f.added, add)
 		f.steps = append(f.steps, "add stopped="+add["stopped"])
 		_, _ = w.Write([]byte("Ok."))
+	case "/api/v2/app/preferences":
+		if f.prefs == nil {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(f.prefs)
 	case "/api/v2/torrents/start":
 		f.steps = append(f.steps, "start "+r.PostForm.Get("hashes"))
 	case "/api/v2/torrents/stop":

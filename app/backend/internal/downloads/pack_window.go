@@ -274,7 +274,8 @@ func (m *Manager) widen(ctx context.Context, downloadID int64, n int, season *in
 	if err := database.Get(ctx, db, "downloaders", d.DownloaderID, &dr); err != nil {
 		return 0, err
 	}
-	err := m.ControlEngine(ctx, dr, func(e Engine) error { _, err := e.Get(ctx, d.ExternalID); return err })
+	var job Job
+	err := m.ControlEngine(ctx, dr, func(e Engine) error { var err error; job, err = e.Get(ctx, d.ExternalID); return err })
 	if errors.Is(err, ErrNotFound) {
 		if err := savePackFiles(ctx, m.Store, d.ID, nil); err != nil {
 			return 0, err
@@ -329,6 +330,7 @@ func (m *Manager) widen(ctx context.Context, downloadID int64, n int, season *in
 		}
 		return 0, fmt.Errorf("switching on the next episodes in %s: %w", dr.Name, err)
 	}
+	m.startStoppedAtLimit(ctx, dr, &d, job)
 	if err := widenPack(ctx, m.Store, &d, slots, m.now(), by); err != nil {
 		return 0, err
 	}
