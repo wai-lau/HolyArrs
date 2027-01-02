@@ -243,11 +243,7 @@ func (s *Searcher) Choose(ctx context.Context, releaseID, slotID int64, force bo
 	if err != nil {
 		return Choice{}, err
 	}
-	data := map[string]any{"release_id": rel.ID, "forced": ch.Forced, "warnings": ch.Warnings}
-	if len(overridden) > 0 {
-		data["reasons_overridden"] = overridden
-	}
-	s.tellChosen(ctx, by, c.ti.ID, ch, rel.Name, data)
+	s.tellChosen(ctx, by, c.ti.ID, ch, rel.Name, pickData(rel, ch, slotID, c.sl.State == mediafiles.SlotInLibrary, overridden))
 	s.sendAlbum(ctx, by, nil, slotID, rel.ID)
 	return ch, nil
 }

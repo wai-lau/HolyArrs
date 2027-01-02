@@ -66,7 +66,7 @@ To search every missing title now, open **Library**, filter to **Missing** and p
 
 If the release failed the Quality Rules or was turned down, **Pick** shows the reasons in the row. Press **Pick anyway** to send it.
 
-In the **Choose** dialog, the override button says **Choose anyway**. The dialog also warns when the movie is not out yet or the Version already has a good enough copy that this one would replace.
+In the **Choose** dialog, the override button says **Choose anyway**. The dialog also warns when the movie is not out yet or the Version already has a good enough copy that this one would replace. Once you choose it anyway, the download replaces that copy, even a better one. A file that is worse than the release's name says, or a release whose name says no quality, never replaces a better copy.
 
 ### Turn down a release
 

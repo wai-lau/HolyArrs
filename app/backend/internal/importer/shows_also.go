@@ -32,32 +32,46 @@ type showJoin struct {
 	by            domain.Actor
 }
 
-// ReplacesAnyway lists, on a pick by hand of a season pack, the Slots whose copy
-// the person was told it replaces, better ones too.
+// ReplacesAnyway lists, on a pick by hand, the Slots whose copy the person was
+// told it replaces, better ones too: those a season pack names, or the one
+// movie or episode picked.
 const ReplacesAnyway = "replaces_anyway"
 
 // replacesAnyway says a person was told that this file replaces the copies of
 // these Slots, also better ones. Only the latest pick by hand of a Slot counts,
 // and only for a file at least as good as the Release's name says.
 func (im *Importer) replacesAnyway(ctx context.Context, d domain.Download, ids []int64, slots map[int64]*showSlot, name, relName string, rules mediafiles.PickRulesBody) bool {
-	_, file := mediafiles.StepOf(mediafiles.RemuxName(name, relName), rules)
-	_, said := mediafiles.StepOf(relName, rules)
-	if d.ReleaseID == nil || said < 0 || file >= 0 && mediafiles.RankStep(rules, file) < mediafiles.RankStep(rules, said) {
+	if d.ReleaseID == nil || !asGoodAsNamed(name, relName, rules) {
 		return false
 	}
 	for _, id := range ids {
 		if ss := slots[id]; ss == nil || ss.sl.FileID == nil {
 			continue // no copy to replace
 		}
-		last, _, err := im.Store.Events(ctx, database.EventFilter{Kinds: []string{"release_chosen_by_hand"}, SlotIDs: []int64{id}, Limit: 1})
-		if err != nil || len(last) == 0 || last[0].Data["release_id"] != float64(*d.ReleaseID) {
-			return false
-		}
-		if named, _ := last[0].Data[ReplacesAnyway].([]any); !slices.Contains(named, any(float64(id))) {
+		if !im.pickReplaces(ctx, *d.ReleaseID, id) {
 			return false
 		}
 	}
 	return true
+}
+
+// pickReplaces says the latest pick by hand of the Slot was this Release, and
+// the person was told it replaces the Slot's copy.
+func (im *Importer) pickReplaces(ctx context.Context, releaseID, slotID int64) bool {
+	last, _, err := im.Store.Events(ctx, database.EventFilter{Kinds: []string{"release_chosen_by_hand"}, SlotIDs: []int64{slotID}, Limit: 1})
+	if err != nil || len(last) == 0 || last[0].Data["release_id"] != float64(releaseID) {
+		return false
+	}
+	named, _ := last[0].Data[ReplacesAnyway].([]any)
+	return slices.Contains(named, any(float64(slotID)))
+}
+
+// asGoodAsNamed says a file is at least as good as the Release's name says. A
+// name that says no quality is never enough.
+func asGoodAsNamed(name, relName string, rules mediafiles.PickRulesBody) bool {
+	_, file := mediafiles.StepOf(mediafiles.RemuxName(name, relName), rules)
+	_, said := mediafiles.StepOf(relName, rules)
+	return said >= 0 && (file < 0 || mediafiles.RankStep(rules, file) >= mediafiles.RankStep(rules, said))
 }
 
 // mayJoin says other episodes may join this download: a person picked its

@@ -77,6 +77,20 @@ func partnersTx(ctx context.Context, tx *sql.Tx, kind string, rel domain.Release
 	return took, nil
 }
 
+// pickData is what the event of a pick by hand of one Slot records. A Slot with
+// a good enough copy was told the new one replaces it, so the import does, also
+// a better one.
+func pickData(rel domain.Release, ch Choice, slotID int64, inLibrary bool, overridden []string) map[string]any {
+	data := map[string]any{"release_id": rel.ID, "forced": ch.Forced, "warnings": ch.Warnings}
+	if inLibrary {
+		data[importer.ReplacesAnyway] = []int64{slotID}
+	}
+	if len(overridden) > 0 {
+		data["reasons_overridden"] = overridden
+	}
+	return data
+}
+
 // tellChosen records and publishes a pick by hand for each Slot it went to.
 func (s *Searcher) tellChosen(ctx context.Context, by domain.Actor, titleID int64, ch Choice, name string, data map[string]any) {
 	ids := []int64{ch.SlotID}

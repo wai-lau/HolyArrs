@@ -111,7 +111,7 @@ func (w twelve) list(t *testing.T, pack string) domain.Release {
 // and imports it.
 func (w twelve) fetch(t *testing.T, rel domain.Release, ch Choice, stem string) *mediafiles.Import {
 	t.Helper()
-	dl, ctx := t.TempDir(), context.Background()
+	dl := t.TempDir()
 	var seen []domain.SeenFile
 	if err := os.MkdirAll(filepath.Join(dl, rel.Name), 0o755); err != nil {
 		t.Fatal(err)
@@ -128,6 +128,14 @@ func (w twelve) fetch(t *testing.T, rel domain.Release, ch Choice, stem string) 
 		}
 		seen = append(seen, domain.SeenFile{Name: name, Size: 8})
 	}
+	return w.importFrom(t, rel, ch, dl, seen)
+}
+
+// importFrom imports the files seen in dl as a finished download of the
+// Release for the chosen Slots.
+func (w twelve) importFrom(t *testing.T, rel domain.Release, ch Choice, dl string, seen []domain.SeenFile) *mediafiles.Import {
+	t.Helper()
+	ctx := context.Background()
 	var id int64
 	if err := w.s.Write(ctx, func(tx *sql.Tx) error {
 		d := &domain.Downloader{Name: "r", Adapter: "rtorrent", Protocol: "torrent", URL: "http://r", Category: "holyarrs", PathMap: []domain.PathMap{}, AfterImport: "leave", State: "ok"}
@@ -249,10 +257,11 @@ func TestChooseAnyway_TwelveEpisodesReachTheLibrary(t *testing.T) {
 		{name: "better files than the name says", force: true, replaced: 12, files: "Copper.Valley.S01E%02d.1080p.BluRay.x265-T3KASHi.mkv", prep: allBetter},
 		{name: "a Version that only allows 2160p", force: true, replaced: 12, prep: only4K},
 		{name: "files that say no quality, same Version", force: true, replaced: 12, files: "Copper.Valley.S01E%02d.mkv", prep: only4K},
-		// The latest pick of an episode counts: E03 picked again from its own list is not that confirmation.
+		// The latest pick of an episode counts: E03 picked again from its own list, while it wants a
+		// better copy, is not that confirmation. With a good enough copy in place it would be one.
 		{name: "one episode picked again on its own", force: true, keeps: 3, replaced: 11, prep: allBetter, then: func(t *testing.T, w twelve, rel domain.Release) {
 			id := w.slots["S01E03"]
-			exec(t, w.fixture, "UPDATE slots SET state = 'in_library' WHERE id = ?", id)
+			exec(t, w.fixture, "UPDATE slots SET state = 'better_wanted' WHERE id = ?", id)
 			if _, err := w.sr.Choose(context.Background(), rel.ID, id, true, domain.System); err != nil {
 				t.Fatal(err)
 			}

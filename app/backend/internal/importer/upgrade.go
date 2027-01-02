@@ -39,7 +39,10 @@ type upgrade struct {
 	copyWhy string
 }
 
-func checkUpgrade(ctx context.Context, db *sql.DB, sl mediafiles.Slot, ver mediafiles.Version, d domain.Download, dr domain.Downloader, root string, plan []mediafiles.PlanStep, cands []Candidate, fakes fakeRules, minutes int, original string, names ...string) (upgrade, error) {
+// told says the person was told this download's Release replaces the Slot's
+// copy (Importer.pickReplaces): a file as good as its name says then replaces
+// a better copy too.
+func checkUpgrade(ctx context.Context, db *sql.DB, sl mediafiles.Slot, ver mediafiles.Version, d domain.Download, dr domain.Downloader, root string, plan []mediafiles.PlanStep, cands []Candidate, fakes fakeRules, told bool, minutes int, original string, names ...string) (upgrade, error) {
 	u := upgrade{facts: map[string]map[string]any{}}
 	var pr mediafiles.PickRules
 	if err := database.Get(ctx, db, "pick_rules", ver.PickRulesID, &pr); err != nil {
@@ -133,7 +136,7 @@ func checkUpgrade(ctx context.Context, db *sql.DB, sl mediafiles.Slot, ver media
 			continue
 		}
 		name := strings.TrimSuffix(filepath.Base(plan[i].SourceFile), filepath.Ext(plan[i].SourceFile))
-		why = lieOf(name, u.relName, u.old != nil, u.oldName, u.rules, facts)
+		why = lieOf(name, u.relName, u.old != nil && !(told && asGoodAsNamed(name, u.relName, u.rules)), u.oldName, u.rules, facts)
 		if why != "" {
 			u.lie = why
 			plan[i].Method, plan[i].TargetPath = "refuse", ""
